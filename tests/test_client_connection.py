@@ -73,15 +73,23 @@ async def test_events_are_delivered_to_callback(fake_server):
 
 async def test_disconnect_callback_invoked_on_server_close(fake_server):
     disconnects = []
+    disconnected = asyncio.Event()
+
+    def on_disconnect(arg):
+        disconnects.append(arg)
+        disconnected.set()
+
     client = EnvisalinkClient(
         "127.0.0.1",
         fake_server.port,
         "user",
         event_callback=lambda e: None,
-        disconnect_callback=disconnects.append,
+        disconnect_callback=on_disconnect,
     )
     await client.connect()
     await fake_server.stop()
+    # Waits for the callback rather than a fixed 0.1 s, which a loaded host overran.
+    await asyncio.wait_for(disconnected.wait(), timeout=5)
     await asyncio.sleep(0.1)
     assert len(disconnects) == 1
 
