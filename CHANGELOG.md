@@ -4,6 +4,19 @@ Notable changes to this integration, newest first. The format follows [Keep a Ch
 
 Dates are the day the work landed on `main`, which is not the day a release was cut.
 
+## [0.8.5] - 2026-12-03
+
+### Fixed
+
+- The continuous integration installer is uv 0.13.12, which carries the fix for PYSEC-2026-4321.
+- Three connection tests wait for the disconnect or the unavailable state instead of a fixed delay, so a loaded host no longer fails them.
+
+### Changed
+
+- The README states the requirements, the expected result of setup and a documentation index, and shows refreshed screenshots plus the panel setup screen and the programming form.
+- DEVELOPMENT.md has a contributing section; agent instruction files are gitignored.
+- Code comments name `translations/en.json`, the only translation file shipped.
+
 ## [0.8.4] - 2026-11-17
 
 ### Fixed
