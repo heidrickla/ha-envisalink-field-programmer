@@ -1,0 +1,128 @@
+# Field programming
+
+## Guided operations
+
+New to programming a VISTA panel? [PROGRAMMING.md](../PROGRAMMING.md) explains the terms, what to prepare, which zone type fits which device, each change step by step on the device page, how to check it at the keypad, and how to get out of trouble.
+
+Three guided operations, each translating validated, structured input into the exact keystroke sequence Vista expects (see `custom_components/envisalink_field_programmer/field_programming.py`, built from the ADEMCO VISTA-21iP/VISTA-21iPSIA Programming Guide, K14488PRV3):
+
+- `envisalink_field_programmer.program_zone`: zone type (offered as plain-language options like "Perimeter (instant)" or "Fire (smoke/heat detector)", not raw Vista field numbers), partition, reporting and wiring settings for one zone.
+- `envisalink_field_programmer.set_system_timing`: exit delay, entry delay 1/2, and auto-stay-arm.
+- `envisalink_field_programmer.program_function_key`: assign the keypad's A/B/C/D function keys.
+
+This is a curated subset, not the full installer field set. Output and relay programming (`*79`/`*80`/`*81`), alpha descriptors (`*82`) and the installer-only configurable zone types (90 and 91) are out of scope.
+
+Each operation has two front ends onto the same code: the entities and buttons on the panel's [device page](#the-device-page), which is where a person does this, and the [action](reference.md#actions) of the same name, for automations. The guards live in the operation, not in either front end, so they are identical whichever way it is driven.
+
+Every one of these always opens the panel's installer Program Mode (typing the installer code followed by `800`), which is why they require an installer code configured and an explicit confirmation -- the Confirm programming switch on the device, or `confirm: true` in the action; see [Safety](#safety-read-this).
+
+After `800` each one waits up to 10 seconds for the panel to report Program Mode Entry, Contact ID event 627, which the Envisalink forwards as a `%03` frame, and sends nothing more without it. Every key is checked at the moment it is written, not when the keypad is taken, so a report that lands while a key waits for its turn is seen before that key goes out. The entry needs Program Mode closed before its first key, each entry key needs every tracked partition disarmed and nothing changed since the first key, and each key after the entry needs the open state the panel reported for that entry, on the same connection, with nothing changed since. After `*99` the operation waits for the panel to report leaving it (Contact ID 628). Every guided operation types on the keypad of partition 1, which every entry tracks: Program Mode governs the whole panel, and the partition being programmed is an answer at the `*56` or `*57` PARTITION prompt, not the keypad the keys go to. That answer is bounded by the panel model, as on the device page: 1 to 3 for zones and function keys and 1 to 8 for commercial timing, capped by the model's partition count. It holds the keypad from the entry to `*99`, so an arm, disarm, bypass or `send_keystrokes` call waits for it.
+
+The integration owns Program Mode state as CLOSED, OPEN or DOUBT, with an operation id, a doubt generation and a durable record of whether 627 was seen. Its state transition table is in [PROGRAM_MODE_STATE.md](../PROGRAM_MODE_STATE.md). Before an operation types its first key, it saves the doubt to its own storage and waits for that save. A repair issue mirrors an ended doubt; it is not the safety store. A repair flow can settle only the generation and revision it was opened for, while no operation holds the keypad; a repair opened for an older state aborts as stale, and one submitted after the doubt ended or while an operation holds the keypad says so. During an operation the System trouble diagnostic shows installers_mode; an ERROR repair appears if it ends unresolved. A 628 settles it; an armed report settles it only if no 627 was seen since the doubt began and the keypad is idle. A disconnect preserves that 627 history and makes every partition arm state unknown until its next fresh report. A partition reads unknown, and is never taken as disarmed or absent, until a keypad report arrives on the current session. A press that needs one asks for it, waits up to 5 seconds, and otherwise refuses with the partition named and says to try again or raise or lower the partition count with Reconfigure. Guided entry refuses unknown or armed partitions. A doubt raised for keys that never went out (the send failed before any write) is dropped when the operation ends.
+
+### Where each keystroke comes from
+
+Pages are in the ADEMCO VISTA-21iP/VISTA-21iPSIA Programming Guide, K14488PRV3 10/12 Rev B. The VISTA-20P, 15P and 10P guides give the same commands; [Panel model support](reference.md#panel-model-support) lists the differences.
+
+| Keystrokes | Field or prompt | Guide |
+|---|---|---|
+| `<installer code>800` | Open Program Mode | Page 4, "To enter programming mode", method B |
+| `*99` | Leave Program Mode, re-enterable by code | Page 4, Programming Mode Commands |
+| `*56`, then one entry and `*` per prompt: SET TO CONFIRM, ENTER ZN NUM, summary, ZONE TYPE, PARTITION, REPORT CODE, HARDWIRE TYPE, RESPONSE TIME or INPUT TYPE, PROGRAM ALPHA, `00` to quit | Zone programming | Page 11, "*56 Zone Programming Menu Mode" |
+| Zone type codes | ZONE TYPE | Page 21, "Zone Type Definitions" |
+| `*34`, `*35`, `*36` and the value | Exit delay, entry delay 1, entry delay 2 | Page 5, Data Field Programming Form |
+| `*84` and the value | Auto stay arm | Page 7, Data Field Programming Form |
+| `*57` | Function key menu | Page 4 ("Unlabeled keypad keys (known as ABCD keys)") and page 12 |
+| `A` to `D`, then `*` | PRESS KEY TO PGM: the function key itself, one of the four keys beside the digit keys | Page 12, "*57 Function Key Programming" |
+| `1` to `3`, then `*` | PARTITION | Page 12 |
+| `00` to `08`, then `*` | KEY "A" FUNC; `*` returns to the key prompt | Page 12, options 00 to 08 |
+| `0`, then `*` | Leave the function key menu for data field mode | Page 12 |
+
+The Envisalink carries each key as one `^03` keypress frame. Over that link a bare `A` to `D` is the key's emergency function, so the keystroke guard passes a letter only directly after `*57` in a sequence that opens Program Mode, and `send_keystrokes` never sends one. The letter goes out only after the panel has reported Program Mode, so a wrong installer code, an armed panel or a `*98` lockout stops the sequence at `800`.
+
+## Safety (read this)
+
+Opening Vista's installer Program Mode gives access to every data field on the panel, including fire-zone and UL-listing-relevant settings, and once inside, most functions (including disarm) are unavailable until you exit. At worst that means a physical power cycle to get out. Two important specifics:
+
+- Program Mode opens via `<installer code>800`, for example `4112800` with the factory-default code. A Vista panel has no `*8` menu; that sequence is the DSC one, and the Envisalink TPI spec's generic installer-mode warning describes it. See `programming.py`'s module docstring.
+- The TPI protocol cannot read back what is on the keypad display. Every field-programming operation here is blind: if a keystroke sequence has a bug, or the panel is in an unexpected state, there is no channel to detect it before it is too late. The device page shows you the field values you are about to send, and the result sensor shows what the module said about them. Nothing can show you what the panel did in response. The one step the panel does report is opening Program Mode (Contact ID 627), and every guided operation waits for it.
+
+Given that, this integration:
+
+- Checks raw sequences for the Program Mode trigger before sending, and routes every key from every operation through one per-write gate in the coordinator. The gate checks the session, a fresh partition report, required disarmed state and Program Mode ownership before each key and retry.
+- Requires an explicit confirmation for every guided write -- the Confirm programming switch on the device page, or `confirm: true` in the action -- because they always open Program Mode by design, plus an additional life-safety confirmation on a zone whenever the target zone type is fire or CO, because this integration cannot verify what a zone's current type is before overwriting it.
+- Types nothing past `<installer code>800` until the panel reports Program Mode Entry (Contact ID 627), and checks every key at its write: each later key goes out only while that report is still the latest on the same connection. Refuses before typing anything, and stops part-way, when any tracked partition is armed or arming or when Program Mode is open or in doubt. Holds the keypad for the whole sequence, so no other keystroke lands inside it. Leaves a repair issue whenever an operation ends without the panel reporting Program Mode closed, and refuses every other keystroke send, unless confirmed as installer work, until that is settled.
+- Spends the confirmation on the device page after every button press, so one confirmation authorizes exactly one write.
+- Puts no raw keystroke field on the device page. The guided form is what is offered there; `send_keystrokes` exists for anything it does not cover, and carries its own confirmation.
+- Treats zone bypass (`toggle_zone_bypass`, `*1zz#`) as the one keystroke sequence that is always allowed without confirmation, because it is an ordinary end-user keypad function that never opens Program Mode.
+- Lets only an administrator program the panel: `send_keystrokes`, `program_zone`, `set_system_timing`, `program_function_key`, the three programming buttons and the programming form's switches, numbers and selects refuse a signed-in user who is not one. Automations and scripts started by the system run them. Zone bypass, as an action or a zone's switch, is open to every user.
+- Never logs the installer code, the user code or the Envisalink password, redacts them in diagnostics, and masks any run of four or more digits in a guard error before it reaches the log, an error message or the result sensor.
+
+With a default user code stored, the alarm control panel entity arms and disarms without asking for a code. Leave it blank and every arm and disarm needs the code on the call.
+
+If you do not need field programming, ignore it entirely and do not configure an installer code. Arm, disarm, status and zone bypass never touch any of this.
+
+## Backups: what this can and can't capture
+
+Home Assistant's standard Download diagnostics button (on this integration's entry) captures a timestamped JSON snapshot of everything Home Assistant currently knows: partition, zone and system state, armed mode, open and bypassed zones, trouble flags, last user, plus what the programming form currently holds and what became of the last button press. Grab one before you experiment with field programming. The file is safe to attach to a public issue: the password, the default user code, the installer code, the Envisalink's address, its MAC and your zone names are all redacted. The last event carries only the fields the state machine reads; every other field of it, including the keypad's display text and any unparsed frame payload, is redacted by name.
+
+What it cannot capture: the panel's actual installer field programming (zone types, entry/exit delays, alpha descriptors, output/relay assignments, communicator settings). The TPI protocol has no command that reads that data back; it only exposes live status events (icon-LED keypad state, realtime CID events, the zone timer dump), never the underlying `*56`/`*58`/`*79`/`*80`/ `*82`-style configuration fields. To back up your panel's programming you need to either:
+
+- Walk each installer menu field at the keypad and record it by hand, or
+- Use a Honeywell-side tool (Compass Downloader, Total Connect installer access) if you have access to one.
+
+A tool that claims to read back Vista programming over a keypad-emulation link like this one is not getting it from TPI; that data does not come back over the wire.
+
+## The device page
+
+Field programming lives on the panel's own device page: Settings, Devices & services, Envisalink Field Programmer, then the device. There is nothing to add to a dashboard and no card to install. Everything below is in the device's Configuration section, except the result, which is under Diagnostic.
+
+Setting any of these changes nothing on the panel. They are a form. The panel hears nothing until you press a button, and a button refuses unless Confirm programming is on.
+
+| Field | Entity | Notes |
+|---|---|---|
+| Zone to program | Zone to program (number) | 1 to 64, within the model's zone count. |
+| Zone type | Zone type (select) | Plain-language names, not Vista codes. |
+| Partition | Zone partition (select) | 1 to 3, as the `*56` menu takes. |
+| Reporting | Zone reports to monitoring station (switch) | On by default. |
+| Wiring style | Zone hardwire type (select) | Board zones that ask it; offers only the model's wiring types. |
+| Response time | Zone response time (select) | Board zones only. |
+| Expansion zone connection | Zone connection (select) | Wired on a zone expander, or wireless. Needed for zones 9 and up that are not doubled zones; cleared after every press. Not shown on the 10P. |
+| Timing field | Timing field (select) | Only the fields this panel's dialect has. |
+| Timing value | Timing value (number) | Range checked against the chosen field on press. |
+| Timing partition | Timing partition (select) | Commercial panels only, where timing is per partition. |
+| Function key | Function key (select) | A, B, C or D. |
+| Function key action | Function key action (select) | Arm Away, Show the time, and so on. |
+| Function key partition | Function key partition (select) | 1 to 3, as the `*57` menu takes. |
+
+Three buttons submit what the form holds: Program zone, Set system timing, Program function key. Each one runs exactly the operation the action of the same name runs.
+
+The safety model is the Confirm programming switch. It has to be on for any write, and it turns itself off again after every attempt -- whether the panel accepted the sequence, a guard refused it, or the module never answered. One confirmation authorizes one write, so a switch left on cannot arm a later press nobody meant. Two more switches work the same way and are spent by the same press:
+
+- Confirm life-safety zone type, needed to program a zone to a fire or CO type. Nothing can read back what type a zone is now, so this is the only thing standing between a slip and a silenced smoke detector.
+- Confirm unverified panel model, shown only for a model whose field numbers are not verified against its own programming guide (the commercial VISTA panels). Not shown on the models built from their own guide, because there is nothing there to acknowledge.
+
+Last programming result (diagnostic) reports what became of the last press: `Accepted`, `Refused before sending`, or `Failed while sending`, with the reply that decided it in its `detail` attribute and which operation it was in `action`. Note what "Accepted" means: the Envisalink acknowledged every keystroke, which is as far as this protocol can see. The panel's own opinion of what it stored is still only visible at the keypad.
+
+What the device page offers depends on the panel model: a DSC entry gets none of this (no guided operation is driven for that family), and a commercial VISTA gets the timing form only, with arm, disarm and bypass unaffected.
+
+The form is held in memory for as long as the entry is loaded. Reloading the entry or restarting Home Assistant clears it back to unset, which is deliberate: a half-filled programming form should not survive a restart and be submitted later out of context.
+
+## Check on your own panel
+
+These behaviours are built from the TPI protocol reference and the programming guide. Check each on your own panel before relying on it:
+
+| Behaviour | Built from | Check on your panel |
+|---|---|---|
+| Arm and disarm by keystrokes | User code plus a mode digit, the mechanism a physical keypad uses. | Arming and disarming a live partition end to end. |
+| Zone bypass `*1zz#` | Standard Vista/Ademco keypad behaviour. | Bypassing a zone on your panel revision. |
+| Zone open/closed from `%FF` | Decode logic matching the reference `pyenvisalink` implementation. | Reading a zone that is genuinely open and one that is closed. |
+| Exit-delay detection | A substring check for "You may exit now" or "May Exit Now" against the keypad's free-text display. Fuller alpha-text parsing is not attempted (see `state_machine.py`), so entry-delay state is not represented, as in the reference implementation. | Watching an exit delay run on the panel. |
+| The Program Mode reports | The TPI reference's `%03` realtime Contact ID events, 627 Program Mode Entry and 628 Program Mode Exit. | A guided operation that completes. Without the 627 it stops after `800`; without the 628 it reports the exit unconfirmed. |
+| The field-programming keystroke sequences | The programming guide's documented prompt flow: `*56` zone prompt order, the `*57` function key prompts, numbered data field entry ([sources](#where-each-keystroke-comes-from)). | Programming a non-critical zone and reading the result at the keypad. |
+
+Test any field-programming change on a non-critical zone first and verify it at the physical keypad ([PROGRAMMING.md](../PROGRAMMING.md#check-the-result-at-the-keypad)) before trusting it on a fire or security zone.
+
+![The device page's Configuration and Diagnostic sections: the programming form, its three buttons and the result sensor](images/programming.png)
+
+Field programming on the same device page: the form, the Confirm programming switch, the three buttons and the last result.

@@ -187,3 +187,28 @@ Guided programming is expressed per operation, not as one on/off switch. A diale
 - DSC supports none yet: the section keystroke builders (`build_dsc_zone_definitions`, `build_dsc_partition_timing`) are pure, unit-tested functions, but the client transport is Honeywell-TPI-only, so there's no path to send them. Wiring DSC needs a DSC transport handler + a DSC fake server, then real-hardware verification before flipping on any GuidedOp.
 
 A model normally uses its family's dialect; set `PanelModel.dialect_id` to point at a different one (as the commercial VISTA models do). Timing is dialect-owned: `timing_fields()` lists the valid field ids and `build_timing_keystrokes(field, value, partition)` does the translation + range validation, so the `set_system_timing` service stays panel-agnostic.
+
+## Quick start
+
+On Linux with Python 3.14:
+
+```bash
+python3.14 -m venv .venv
+.venv/bin/pip install "pytest-homeassistant-custom-component==0.13.357" "mypy==1.18.2" "ruff==0.15.21" "hypothesis==6.170.10"
+for gate in tests mypy ruff validate; do PYTHON=.venv/bin/python tools/gates.sh $gate; done
+```
+
+`.github/workflows/tests.yml` runs the same steps on every push with Home Assistant installed; `.github/workflows/ci.yml` runs the `hassfest` and HACS validation actions. `custom_components/envisalink_field_programmer/quality_scale.yaml` records this integration against all 54 Integration Quality Scale rules: 49 done and 5 exempt, each exemption with a written reason.
+
+## What the tests exercise
+
+What the automated test suite exercises (`pytest tests/`; the count is in the CI run):
+
+- TPI wire protocol: sentinel stripping, frame parsing and per-event field tokenizing (`%00` keypad updates, `%03` realtime CID events, `%FF` zone timer dumps) against hand-built frames.
+- Login handshake, keepalive, disconnect and reconnect, one-keystroke-per-frame transmission, and acknowledgements that arrive late or never (a command given up on holds the next until its acknowledgement arrives, and one that never does closes the session), against an asyncio TCP server standing in for the Envisalink and speaking the same protocol (`tests/helpers.py::FakeEnvisalinkServer`), not a mocked transport.
+- State machine: icon-LED flag decoding into partition state (ready, armed mode, alarm, trouble, AC/battery), zone open/closed detection from the periodic zone timer dump, and CID-event-based installer-mode and last-armed/disarmed-user tracking.
+- Keystroke safety guard: every branch (valid characters, Program Mode detection with and without a known installer code, confirmation override).
+- Program Mode handling uses fake panels and a derandomized interleaving property test. It covers 627 and 628 reports, armed and unknown partitions, disconnects and reloads, stale and in-progress repair flows, acknowledgements, overruns and refusals. Each menu key requires this operation's unchanged 627; a normal key is refused while Program Mode may be open.
+- A property test (Hypothesis, derandomized) generates interleavings of 627, 628, armed and disarmed reports from tracked, untracked and garbled partitions, held and late acknowledgements, cancelled writers, dropped sessions, reconnects, reloads, repairs, and everyday, guided and installer writers, against the real coordinator and client over an in-memory session. A reference model folds the same steps by the rules above without reading the integration's state; every keypress is checked against it at its write, and the integration's Program Mode and whether it saw a 627 must equal the model's after every step. The integration is started by its own setup, so the restore path is covered, and repairs opened earlier are submitted later against the model's rule for a stale one.
+- Field-programming keystroke translation: every builder function (zone programming for each residential model's zone layout under each Zone doubling setting, system timing including the extended-delay codes, function keys) checked against exact expected keystroke strings, both as pure unit tests and end to end against the fake TPI server.
+- Config flow with recovery from every error, reauth, options, entity creation, setup failure handling, disconnect and reconnect, action refusals, diagnostics redaction, and all three field-programming actions' confirm / confirm_life_safety / installer-code gates: against the real Home Assistant config-entry machinery via `pytest-homeassistant-custom-component`, still driven by the fake TPI server.

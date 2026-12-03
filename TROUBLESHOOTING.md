@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Issues hit setting this integration up, in the order they usually arrive: connecting, then field programming. If none of these match, read [Settings, System, Logs](https://my.home-assistant.io/redirect/logs/), or `ha core logs` over SSH, for the traceback and open an issue with it. Attach a diagnostics download for a full state snapshot; see [Backups](README.md#backups-what-this-can-and-cant-capture).
+Issues hit setting this integration up, in the order they usually arrive: connecting, then field programming. If none of these match, read [Settings, System, Logs](https://my.home-assistant.io/redirect/logs/), or `ha core logs` over SSH, for the traceback and open an issue with it. Attach a diagnostics download for a full state snapshot; see [Backups](docs/field-programming.md#backups-what-this-can-and-cant-capture).
 
 ## Setup / config flow
 
@@ -13,7 +13,7 @@ Two causes produce this same message. Check both before assuming the host, port 
 
 ### The Envisalink accepts one TPI client at a time
 
-Port 4025 accepts exactly one client connection. It does not queue a second connection and does not share the feed. When the module answers with its login prompt and then hangs up, setup shows The Envisalink is busy and checks again on Submit; when it refuses the connection outright, setup shows "Could not connect to the Envisalink at that host/port", indistinguishable from a wrong host or port. This is a limit of the module's firmware; see [Installation](README.md#the-envisalink-only-accepts-one-tpi-client-at-a-time).
+Port 4025 accepts exactly one client connection. It does not queue a second connection and does not share the feed. When the module answers with its login prompt and then hangs up, setup shows The Envisalink is busy and checks again on Submit; when it refuses the connection outright, setup shows "Could not connect to the Envisalink at that host/port", indistinguishable from a wrong host or port. This is a limit of the module's firmware; see [Installation](docs/configuration.md#the-envisalink-only-accepts-one-tpi-client-at-a-time).
 
 - While `envisalink_new`, this integration, the Envisalink's own mobile app, Total Connect or anything else holds a TPI session to the module, nothing else can connect until that one disconnects.
 - This integration and `envisalink_new` cannot both be connected to the same Envisalink. Pick the one you want active day to day, for example `envisalink_new` for arm, disarm and status and this one for field programming, and disable the other.
@@ -61,7 +61,7 @@ Settings, Devices & services, Envisalink Field Programmer, then the device. The 
 
 ### I don't see any programming fields at all
 
-The device page only offers the operations the selected panel model's dialect drives. A DSC entry gets none of them, and a commercial VISTA (128BP/250BP) gets the timing form only, rather than buttons that always refuse. Arm, disarm and bypass work on every VISTA model. On DSC they wait on a DSC transport, the same one guided programming waits on. See [Panel model support](README.md#panel-model-support).
+The device page only offers the operations the selected panel model's dialect drives. A DSC entry gets none of them, and a commercial VISTA (128BP/250BP) gets the timing form only, rather than buttons that always refuse. Arm, disarm and bypass work on every VISTA model. On DSC they wait on a DSC transport, the same one guided programming waits on. See [Panel model support](docs/reference.md#panel-model-support).
 
 ### A button says it needs the Confirm programming switch on
 
@@ -111,4 +111,20 @@ This protocol has no read-back, so the integration cannot confirm what the panel
 - Check Last programming result on the device. `Accepted` means the Envisalink acknowledged every keystroke; anything else names the reason in its `detail` attribute. If you used the action rather than the buttons, the refusal is in the response to the call and in the log.
 - Verify at the physical keypad. Inside Program Mode, `*58` then the zone number shows the zone's current programming on one line, and `#` backs out without saving; `#` plus a field number, such as `#34`, shows a timing field without changing it. [PROGRAMMING.md](PROGRAMMING.md#check-the-result-at-the-keypad) has the keys step by step. That is the only way to confirm a field-programming change took.
 
-See [Safety](README.md#safety-read-this) for why the confirmation gates are where they are.
+See [Safety](docs/field-programming.md#safety-read-this) for why the confirmation gates are where they are.
+
+## Repairs and debug logging
+
+Check Settings, System, Repairs too: a session that has been down for a few minutes puts the reason there rather than leaving it in the log.
+
+### Turning on debug logging
+
+Nothing here needs a restart or a change to `configuration.yaml`. In Developer tools, Actions, run `logger.set_level` with:
+
+```yaml
+action: logger.set_level
+data:
+  custom_components.envisalink_field_programmer: debug
+```
+
+Set it back to `info` the same way when you are done. What you get is the login handshake in full: the prompt the module sent, the length of the password being sent, whether it is plain ASCII and whether it has whitespace around it, and the module's answer. The password itself is never written to the log. This is what tells a password the module rejected (`answered 'FAILED'`) apart from a password that never arrived intact (`answered None`, meaning the module closed the connection without replying, which usually means it has not yet noticed the previous client leave). Reconnect attempts, refused commands and the zone timer dumps log at the same level.

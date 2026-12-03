@@ -871,17 +871,17 @@ def main() -> int:
                     f"action {name}: services.yaml fields {sorted(yaml_fields)} != "
                     f"en.json fields {sorted(described)}",
                 )
-        # README documents every field of every action.
-        readme = read(ROOT, "README.md")
+        # docs/reference.md documents every field of every action.
+        reference = read(ROOT, "docs/reference.md")
         for name, spec in services.items():
             check(
-                f"`{DOMAIN}.{name}`" in readme,
-                f"README does not document action {name}",
+                f"`{DOMAIN}.{name}`" in reference,
+                f"docs/reference.md does not document action {name}",
             )
             for field in (spec or {}).get("fields", {}):
                 check(
-                    f"| `{field}` |" in readme,
-                    f"README does not document field {field!r} of action {name}",
+                    f"| `{field}` |" in reference,
+                    f"docs/reference.md does not document field {field!r} of action {name}",
                 )
     except ImportError:
         check(

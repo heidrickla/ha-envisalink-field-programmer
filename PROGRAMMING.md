@@ -2,7 +2,7 @@
 
 This guide is for someone who has never programmed a VISTA panel. It explains the words the panel uses, what to prepare, how to make each change from Home Assistant, how to check the result at the keypad, and how to get out of trouble. The keypad procedures follow the ADEMCO VISTA-21iP/VISTA-21iPSIA Programming Guide (K14488PRV3); the VISTA-20P, 15P and 10P use the same ones.
 
-Read [Safety](README.md#safety-read-this) first. The integration cannot read the panel's settings back, so every change is checked at the keypad.
+Read [Safety](docs/field-programming.md#safety-read-this) first. The integration cannot read the panel's settings back, so every change is checked at the keypad.
 
 ## What you can change here, and what stays at the keypad
 
@@ -116,7 +116,7 @@ The Confirm switches turn themselves off after the press, so each write needs a 
 | Refused before sending | Nothing reached the panel. The `detail` attribute names the reason: a confirmation not on, a field not set, no installer code, Zone doubling not stated, a zone that is wireless or does not exist on the model. [TROUBLESHOOTING.md](TROUBLESHOOTING.md#last-programming-result-says-refused-before-sending) lists each one. |
 | Failed while sending | The sequence stopped part-way. Go to the keypad, leave Program Mode with `*99` if it shows programming, and check the zone. When the detail says the panel did not report Program Mode, only the installer code and `800` were typed. |
 
-The same change from an automation or script is the `program_zone` action; the [README](README.md#envisalink_field_programmerprogram_zone) lists its fields.
+The same change from an automation or script is the `program_zone` action; the [reference](docs/reference.md#envisalink_field_programmerprogram_zone) lists its fields.
 
 ## Change the exit or entry delay
 
