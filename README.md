@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/heidrickla/ha-envisalink-field-programmer/actions/workflows/ci.yml/badge.svg)](https://github.com/heidrickla/ha-envisalink-field-programmer/actions/workflows/ci.yml) [![Tests](https://github.com/heidrickla/ha-envisalink-field-programmer/actions/workflows/tests.yml/badge.svg)](https://github.com/heidrickla/ha-envisalink-field-programmer/actions/workflows/tests.yml) [![HACS](https://img.shields.io/badge/HACS-custom-orange.svg)](https://hacs.xyz) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-A standalone Home Assistant custom integration for a Honeywell/Ademco VISTA alarm panel, bridged locally over an EyezOn Envisalink (EVL-3/EVL-4) module. No cloud, no Total Connect.
+A standalone Home Assistant custom integration for a Honeywell/Ademco VISTA alarm panel, bridged locally over an EyezOn Envisalink (EVL-3/EVL-4) module, with no cloud and no Total Connect, that adds guided installer field programming to arm, disarm and zone entities.
 
 Envisalink Field Programmer talks the Envisalink TPI (Third Party Interface) protocol directly over TCP (port 4025) with its own asyncio client. It does not depend on `pyenvisalink` or any other integration.
 
@@ -16,9 +16,27 @@ The first setup screen asks for the address and the Envisalink password.
 
 When another client holds the module's one TPI session, setup says so and logs in again on Submit.
 
+![The Your alarm panel setup screen with the panel model, partition and zone counts and the two optional codes](docs/images/panel.png)
+
+The last setup screen holds the panel model, the counts and the optional codes.
+
 ![The Envisalink device page with the partition and eight zones](docs/images/device.png)
 
 The device page, captured against the test suite's fake TPI server.
+
+![The device page's Configuration and Diagnostic sections: the programming form, its three buttons and the result sensor](docs/images/programming.png)
+
+Field programming on the same device page: the form, the Confirm programming switch, the three buttons and the last result.
+
+## Requirements
+
+| Need | Detail |
+|---|---|
+| Home Assistant | 2026.3 or newer |
+| Module | EyezOn Envisalink EVL-3 or EVL-4 on the local network, TPI port 4025 reachable from Home Assistant |
+| Panel | Honeywell/Ademco VISTA; see [Panel model support](#panel-model-support) |
+| Credentials | The Envisalink's web password; a panel user code and the installer code are optional |
+| TPI session | The module's one TPI session, so any other Envisalink integration is disabled first |
 
 ## Installation
 
@@ -32,6 +50,8 @@ The device page, captured against the test suite's fake TPI server.
 4. Connect to the Envisalink: type the Envisalink password, and the address unless it was found. The port, 4025, waits under Address and port.
 5. If The Envisalink is busy appears, another client still holds the module's session: disable it and press Submit to check again.
 6. Your alarm panel: the panel model, partitions and zones are set for a VISTA-21iP with one partition and eight zones, and both codes are optional. Change what differs on your panel and press Submit.
+
+Expected result: the device page shows one Partition entity (Disarmed on a disarmed panel) and one Closed or Open sensor per zone, as in the device screenshot above. If setup stops at The Envisalink is busy instead, another client holds the module's session; see [below](#the-envisalink-only-accepts-one-tpi-client-at-a-time).
 
 Without the buttons: in HACS add `https://github.com/heidrickla/ha-envisalink-field-programmer` as a custom repository (category Integration) and download it, restart, then Settings, Devices & services, Add integration, Envisalink Field Programmer.
 
@@ -107,7 +127,7 @@ While `envisalink_new`, the built-in Envisalink integration or any other app is 
 
 Check whether another integration holds the connection (Settings, Devices & services, find it, confirm it is enabled), disable it, and press Submit. The two integrations cannot both be connected at the same time, so plan your setup around whichever one you want active day to day (for example keep `envisalink_new` enabled for daily zone and arm status, and only temporarily disable it and enable this one when you need to do field programming).
 
-The one client is also released and reclaimed rather than shared. Measured against an EVL-4 on 2026-09-05: the module frees its slot only when it has seen the previous connection close, and a client that connects a few milliseconds later is dropped part-way through the login with no answer at all. So this integration waits for its own disconnect to land, the setup form waits a further half second after testing a login, and setup makes a second connection attempt before giving up on a module that is still catching up.
+The one client is also released and reclaimed rather than shared. An EVL-4 frees its slot only when it has seen the previous connection close, and a client that connects a few milliseconds later is dropped part-way through the login with no answer at all. So this integration waits for its own disconnect to land, the setup form waits a further half second after testing a login, and setup makes a second connection attempt before giving up on a module that is still catching up.
 
 ### Removing the integration
 
@@ -141,7 +161,7 @@ Typical uses:
 - A repair issue when the Envisalink stops answering for several minutes, naming the usual cause: another client holding its single TPI session.
 - Guided field programming on the device page: a configuration entity per programming field, a button per operation, a Confirm programming switch that has to be on for any write and turns itself off again afterwards, and a diagnostic sensor carrying the last result. Nothing to install and no dashboard card to add. See [The device page](#the-device-page).
 - Guided field-programming actions `program_zone`, `set_system_timing` and `program_function_key`, the same operations for automations, plus the lower-level `send_keystrokes` and `toggle_zone_bypass`; see [Actions](#actions) and [Safety](#safety-read-this).
-- Diagnostics download (Settings, Devices & services, Envisalink Field Programmer, Download diagnostics) with the password, both codes, the Envisalink's address, its MAC and your zone names redacted; see [Backups](#backups-what-this-can-and-cant-capture).
+- Diagnostics download (Settings, Devices & services, Envisalink Field Programmer, Download diagnostics) with the password, both codes, the Envisalink's address, its MAC and your zone names redacted, and a count of rejected keypad reports by field; see [Backups](#backups-what-this-can-and-cant-capture).
 
 ## How it updates
 
@@ -150,7 +170,7 @@ The connection is push-driven (`local_push`): the integration keeps one TCP sess
 - A keepalive poll every 30 seconds (adjustable in the options), purely to notice a silently dead connection.
 - A zone timer dump request every 30 seconds, the only source of zone open/closed state a Honeywell panel gives over TPI. Zone sensors are therefore up to 30 seconds behind a door; partition state is immediate.
 
-When the session drops, every entity becomes unavailable, one line is logged at info level, and the integration reconnects with a backoff that starts at 5 seconds and caps at 5 minutes. When it is back, one more line is logged, zone state is refreshed, and each tracked partition's keypad report is requested (the module's default partition is changed to each in turn and returned to partition 1; whether a real Envisalink answers that request is unverified). If the Envisalink rejects the stored password, the entry asks you to re-authenticate instead of retrying.
+When the session drops, every entity becomes unavailable, one line is logged at info level, and the integration reconnects with a backoff that starts at 5 seconds and caps at 5 minutes. When it is back, one more line is logged, zone state is refreshed, and each tracked partition's keypad report is requested (the module's default partition is changed to each in turn and returned to partition 1). If the Envisalink rejects the stored password, the entry asks you to re-authenticate instead of retrying.
 
 After five failed reconnects, about two and a half minutes, a repair issue appears under Settings, System, Repairs. It names the address and the usual cause, which is another client holding the Envisalink's single TPI session, and it clears itself as soon as the connection comes back.
 
@@ -425,17 +445,17 @@ What the device page offers depends on the panel model: a DSC entry gets none of
 
 The form is held in memory for as long as the entry is loaded. Reloading the entry or restarting Home Assistant clears it back to unset, which is deliberate: a half-filled programming form should not survive a restart and be submitted later out of context.
 
-## Known limitations
+## Protocol behaviour
 
-| Limitation | Detail |
+| Behaviour | Detail |
 |---|---|
 | One TPI client | The Envisalink serves one client at a time. See [above](#the-envisalink-only-accepts-one-tpi-client-at-a-time). |
 | No read-back | Nothing about the panel's programming can be read over TPI. Past the Program Mode Entry report every field-programming action is blind and must be checked at the keypad. |
 | No entry-delay state | Exit delay is detected from the keypad's display text. Entry delay, "pending", is not represented, matching the reference `pyenvisalink` implementation. |
 | Zone state lags up to 30 seconds | That is the zone timer dump cadence. Partition state is immediate. |
 | Bypass state is optimistic | The panel does not say which zone was bypassed, so the switch assumes success and clears with the partition's bypass flag. |
-| Guided zone programming is refused on commercial VISTA | Arm, disarm, bypass and guided timing work there. The device page leaves the zone fields out rather than offering buttons that always refuse. |
-| DSC PowerSeries is reference only | `client.py` speaks Honeywell TPI framing. A DSC panel needs a transport this tree does not carry, and arm, disarm, zone state and guided programming all wait on it. The DSC dialect supplies the section grammar and the zone-type table and drives nothing. |
+| Commercial VISTA: timing only | Arm, disarm, bypass and guided timing. The device page leaves the zone fields out. |
+| DSC PowerSeries: reference | `client.py` speaks Honeywell TPI framing. The DSC dialect supplies the section grammar and the zone-type table and sends nothing. |
 | The programming form is not remembered | It lives in memory while the entry is loaded and clears on a reload or restart. |
 | The panel has no identity over TPI | No serial and no MAC, so an entry is identified by its address. A module's MAC is known only if a DHCP discovery supplied it, and that is what lets a move be followed. |
 
@@ -457,9 +477,7 @@ data:
 
 Set it back to `info` the same way when you are done. What you get is the login handshake in full: the prompt the module sent, the length of the password being sent, whether it is plain ASCII and whether it has whitespace around it, and the module's answer. The password itself is never written to the log, and a test enforces that. This is what tells a password the module rejected (`answered 'FAILED'`) apart from a password that never arrived intact (`answered None`, meaning the module closed the connection without replying, which usually means it has not yet noticed the previous client leave). Reconnect attempts, refused commands and the zone timer dumps log at the same level.
 
-## How it is checked
-
-The config flow's login handshake, its error handling, and HACS installation and setup run against an Envisalink EVL-4 on a VISTA-21iP. The Envisalink's TPI server accepts one client connection at a time.
+## Tests
 
 What the automated test suite exercises (`pytest tests/`; the count is in the CI run):
 
@@ -472,7 +490,9 @@ What the automated test suite exercises (`pytest tests/`; the count is in the CI
 - Field-programming keystroke translation: every builder function (zone programming for each residential model's zone layout under each Zone doubling setting, system timing including the extended-delay codes, function keys) checked against exact expected keystroke strings, both as pure unit tests and end to end against the fake TPI server.
 - Config flow with recovery from every error, reauth, options, entity creation, setup failure handling, disconnect and reconnect, action refusals, diagnostics redaction, and all three field-programming actions' confirm / confirm_life_safety / installer-code gates: against the real Home Assistant config-entry machinery via `pytest-homeassistant-custom-component`, still driven by the fake TPI server.
 
-Six behaviours are built from the TPI protocol reference and the programming guide. Check each on your own panel before relying on it:
+### Check on your own panel
+
+These behaviours are built from the TPI protocol reference and the programming guide. Check each on your own panel before relying on it:
 
 | Behaviour | Built from | Check on your panel |
 |---|---|---|
@@ -493,29 +513,36 @@ The wrong keystrokes on a fire or security panel can silence a smoke detector or
 
 | Model | Family | Verification | Notes |
 |---|---|---|---|
-| VISTA-21iP | Honeywell VISTA | Verified | Built from its own programming guide (K14488PRV3) and partially hardware-tested. The reference implementation. |
+| VISTA-21iP | Honeywell VISTA | Verified | Built from its own programming guide (K14488PRV3). The reference implementation. |
 | VISTA-20P / 15P | Honeywell VISTA | Verified | Cross-checked field by field against the VISTA-15P/20P Programming Guide: program-mode entry, `*56`/`*57` menus, `*34`/`*35`/`*36`/`*84` timing, and the whole zone-type table are identical to the 21iP. The 15P has zones 1-6, 9-34 and 49-56, one partition, and a `*56` menu without the partition prompt, zone doubling or double-balanced wiring. |
 | VISTA-10P | Honeywell VISTA | Verified | Cross-checked against the VISTA-10P Programming Guide. Same grammar and zone types; zones 1-6 hardwired, 9-24 wireless and 49-56 buttons, single partition. Its `*56` menu has no partition prompt and asks hardwire type on zones 1 to 6, zone 1 included. |
-| VISTA-128BP / 250BP | Honeywell VISTA | Provisional, timing only | Commercial panels (K5894PRV6): `<code>8000` entry, partition-specific `*09`-`*12` timing, `#93` zone menu. Guided timing is supported (its own dialect); guided zone programming is refused, since the `#93` flow is too conditional to drive without hardware. Timing is guide-derived, not hardware-confirmed, so it stays Provisional (needs `confirm_unverified_model`). Arm/disarm/bypass work. |
-| DSC PC1555 / 1555MX / 1575 / 5010 / 5020 / 1616 / 1832 / 1864 | DSC PowerSeries | Provisional, guided disabled | Section-based (`*8` + code) grammar and zone-definition reference checked against real DSC manuals (PC1616/1832/1864 v4.6, PC1555MX, PC5020); the installer-mode guard works. Section keystroke builders (`build_dsc_zone_definitions`, `build_dsc_partition_timing`) exist and are unit-tested, but nothing is wired to send them: the transport speaks Honeywell TPI framing, so a DSC panel needs a DSC transport (and hardware verification) before anything reaches it, guided programming and arm, disarm and zone state alike. |
+| VISTA-128BP / 250BP | Honeywell VISTA | Provisional, timing only | Commercial panels (K5894PRV6): `<code>8000` entry, partition-specific `*09`-`*12` timing, `#93` zone menu. Guided timing (its own dialect, Provisional, so it needs `confirm_unverified_model`); guided zone programming is refused. Arm, disarm and bypass. |
+| DSC PC1555 / 1555MX / 1575 / 5010 / 5020 / 1616 / 1832 / 1864 | DSC PowerSeries | Provisional, guided disabled | Section-based (`*8` + code) grammar and zone-definition reference from the DSC manuals (PC1616/1832/1864 v4.6, PC1555MX, PC5020), with the installer-mode guard. Section keystroke builders (`build_dsc_zone_definitions`, `build_dsc_partition_timing`) are in the dialect; the transport speaks Honeywell TPI framing, so nothing is sent to a DSC panel. |
 
-The four Verified residential VISTA panels are fully field-programmable. The commercial VISTA panels add guided timing at Provisional, so verify at the keypad; their `#93` zone flow stays selectable and arm, disarm and bypass work on it. The DSC models are selectable for the zone-type reference the dialect carries, and reach the panel with nothing. Two pieces are hardware-gated: a conditional commercial `#93` zone builder, and a DSC transport layer.
+The four Verified residential VISTA panels are fully field-programmable. The commercial VISTA panels add guided timing at Provisional, so check the result at the keypad; arm, disarm and bypass work on them. The DSC models are selectable for the zone-type reference the dialect carries and send nothing to the panel. Planned: a commercial `#93` zone builder and a DSC transport.
 
 ## Development
 
-See [DEVELOPMENT.md](DEVELOPMENT.md) for the environment setup, the Windows and asyncio test-harness traps, and where the protocol and programming-guide data came from. Quick start:
+See [DEVELOPMENT.md](DEVELOPMENT.md) for the environment setup, how to contribute, the asyncio test-harness traps, and where the protocol and programming-guide data came from. Quick start on Linux with Python 3.14:
 
 ```bash
-python -m venv .venv
-source .venv/Scripts/activate  # or .venv/bin/activate on Linux/Mac
-pip install pytest-homeassistant-custom-component pytest-cov ruff mypy
-python -m pytest tests -q                       # Windows needs nothing extra
-ruff check . && ruff format --check .
-python -m mypy custom_components/envisalink_field_programmer
-python tools/validate_local.py
+python3.14 -m venv .venv
+.venv/bin/pip install "pytest-homeassistant-custom-component==0.13.357" "mypy==1.18.2" "ruff==0.15.21" "hypothesis==6.170.10"
+for gate in tests mypy ruff validate; do PYTHON=.venv/bin/python tools/gates.sh $gate; done
 ```
 
 `.github/workflows/tests.yml` runs the same steps on every push with Home Assistant installed; `.github/workflows/ci.yml` runs the `hassfest` and HACS validation actions. `custom_components/envisalink_field_programmer/quality_scale.yaml` records this integration against all 54 Integration Quality Scale rules: 49 done and 5 exempt, each exemption with a written reason.
+
+## Documentation
+
+| Document | Covers |
+|---|---|
+| [PROGRAMMING.md](PROGRAMMING.md) | Field programming step by step, for a first-time installer |
+| [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Setup errors, refusals and what each means |
+| [PROGRAM_MODE_STATE.md](PROGRAM_MODE_STATE.md) | The Program Mode state transition table |
+| [DEVELOPMENT.md](DEVELOPMENT.md) | Test environment, gates and contributing |
+| [SECURITY.md](SECURITY.md) | Reporting a security issue |
+| [CHANGELOG.md](CHANGELOG.md) | Changes by version |
 
 ## License
 

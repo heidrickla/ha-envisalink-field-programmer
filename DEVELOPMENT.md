@@ -1,14 +1,21 @@
 # Development environment notes
 
-How to build this repo's test environment from scratch, and what to check when the test setup itself looks broken rather than the integration code. Written from a Windows box; adjust the activation command on Linux or Mac.
+How to build this repo's test environment from scratch, and what to check when the test setup itself looks broken rather than the integration code.
+
+## Contributing
+
+| Step | How |
+|---|---|
+| Report a bug or ask for a panel model | An issue on [GitHub](https://github.com/heidrickla/ha-envisalink-field-programmer/issues), with a diagnostics download attached (it is redacted) |
+| Report a security issue | Privately, as [SECURITY.md](SECURITY.md) describes |
+| Send a change | A pull request; `tools/gates.sh tests`, `mypy`, `ruff` and `validate` each pass before it is opened |
+| A change to keystrokes | Cite the programming guide page in `field_programming.py` and add an exact keystroke-string test |
 
 ## Python version: 3.14
 
 ```bash
-py install 3.14          # if not already installed
-py -3.14 -m venv venv
-source venv/Scripts/activate    # venv/bin/activate on Linux/Mac
-pip install "pytest-homeassistant-custom-component==0.13.357" "mypy==1.18.2" "ruff==0.15.21" "hypothesis==6.170.10"
+python3.14 -m venv venv         # Windows: py -3.14 -m venv venv
+venv/bin/pip install "pytest-homeassistant-custom-component==0.13.357" "mypy==1.18.2" "ruff==0.15.21" "hypothesis==6.170.10"
 ```
 
 Home Assistant 2026.x needs Python 3.14, and harness 0.13.357 pins Home Assistant 2026.8.3 and brings pytest, pytest-cov and their asyncio and aiohttp plugins with it. That is the same pin the `Tests` workflow installs, so the local venv and CI resolve to the same versions.
@@ -26,13 +33,11 @@ Home Assistant 2026.x needs Python 3.14, and harness 0.13.357 pins Home Assistan
 | `pytest_socket` refuses `socket.socketpair()` | ProactorEventLoop self-pipe | the real socket class, for the length of that one call |
 | `aiodns` refuses the Proactor loop | `homeassistant.runner` loop factory | the selector loop |
 
-`pyproject.toml` carries `addopts = "-p tests.winposix"`, and pytest handles `-p` before entry point plugins, which is early enough for the first two. `tests/ha/conftest.py` calls `install_ha_layer_shims()` for the last two. This conftest also neuters `pytest_socket.disable_socket` wholesale for its loopback connections to the fake server, which covers the socketpair case as a side effect. Measured 2026-09-16: `212 passed` with the call, `212 passed` with it commented out. The call stays so the suite does not rest on that side effect. Every function returns immediately off Windows, so Linux and CI are unchanged. No environment variable to remember:
+`pyproject.toml` carries `addopts = "-p tests.winposix"`, and pytest handles `-p` before entry point plugins, which is early enough for the first two. `tests/ha/conftest.py` calls `install_ha_layer_shims()` for the last two. This conftest also neuters `pytest_socket.disable_socket` wholesale for its loopback connections to the fake server, which covers the socketpair case as a side effect. The call stays so the suite does not rest on that side effect. Every function returns immediately off Windows, so Linux and CI are unchanged. No environment variable to remember:
 
 ```bash
 venv/Scripts/python -m pytest tests -q
 ```
-
-Observed on Windows 11 with Python 3.14.7 and Home Assistant 2026.8.3 on 2026-09-16: `212 passed`, the full suite, pure and `tests/ha` together.
 
 Two ways to run the pure suite alone:
 
@@ -64,13 +69,13 @@ A run that hangs with no output past the last `PASSED` line: reproduce with `pyt
 ## Running tests, lint, mypy and the validator
 
 ```bash
-venv/Scripts/python -m pytest tests -q   # full suite, Windows or Linux
-ruff check . && ruff format --check .
-venv/Scripts/python -m mypy custom_components/envisalink_field_programmer
-python tools/validate_local.py
+venv/bin/python -m pytest tests -q   # full suite (venv/Scripts/python on Windows)
+venv/bin/python -m ruff check . && venv/bin/python -m ruff format --check .
+venv/bin/python -m mypy custom_components/envisalink_field_programmer
+venv/bin/python tools/validate_local.py
 ```
 
-Observed on 2026-09-16: `212 passed` for the full suite, `81 passed, 1 skipped` for the pure suite alone (the skip is `tests/ha` on its `importorskip`), `Success: no issues found in 23 source files` from mypy, and `all offline checks passed` from the validator. Coverage over both suites in the CI order: 98.85%, 21 of 1822 statements missed.
+A pass ends with `passed` and no failures from pytest, `Success: no issues found` from mypy, and `all offline checks passed` from the validator. CI fails the Home Assistant layer below 95 % coverage over both suites.
 
 `mypy --strict` only means something with Home Assistant installed in the interpreter running it: without it every Home Assistant class is `Any`, so subclassing an entity and decorating with `@callback` are reported and the real checks are skipped. Run it from the venv that has the harness. `[tool.mypy]` is Home Assistant core's own generated `[mypy]` block for 2026.8.3 plus `strict`, so `warn_unreachable` and core's `enable_error_code` list apply: a new method that overrides a base method needs `@typing.override`, under the existing `@property` or `@callback`. `.github/workflows/tests.yml` runs all four steps on every push with Home Assistant 2026.8 on Python 3.14, with `pytest-cov` reporting coverage for `tests/ha`.
 
