@@ -44,6 +44,15 @@ def _entity_id(hass, entry: MockConfigEntry, domain: str, suffix: str) -> str:
     return entity_id
 
 
+async def _wait_for_state(hass, entity_id: str, state: str) -> None:
+    """Wait up to 5 s for a state; a fixed short sleep overran on a loaded host."""
+    for _ in range(100):
+        await hass.async_block_till_done()
+        if hass.states.get(entity_id).state == state:
+            return
+        await asyncio.sleep(0.05)
+
+
 def _reauth_flows(hass) -> list:
     return [
         flow
@@ -168,12 +177,11 @@ async def test_disconnect_marks_entities_unavailable_and_logs_once(
     hass, fake_server, caplog
 ):
     entry = await setup_entry(hass, fake_server, num_zones=4)
+    alarm_entity_id = _entity_id(hass, entry, "alarm_control_panel", "partition_1")
     with caplog.at_level(logging.INFO):
         await fake_server.stop()
-        await asyncio.sleep(0.1)
-        await hass.async_block_till_done()
+        await _wait_for_state(hass, alarm_entity_id, "unavailable")
 
-    alarm_entity_id = _entity_id(hass, entry, "alarm_control_panel", "partition_1")
     assert hass.states.get(alarm_entity_id).state == "unavailable"
     lost = [r for r in caplog.records if "Lost the connection" in r.getMessage()]
     assert len(lost) == 1
@@ -195,8 +203,7 @@ async def test_reconnect_restores_availability_and_logs_once(
 
     with caplog.at_level(logging.INFO):
         await fake_server.stop()
-        await asyncio.sleep(0.1)
-        await hass.async_block_till_done()
+        await _wait_for_state(hass, alarm_entity_id, "unavailable")
         assert hass.states.get(alarm_entity_id).state == "unavailable"
 
         # The Envisalink comes back on the same port.
