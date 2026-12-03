@@ -25,3 +25,9 @@ config/home-assistant.log
 # Local task list
 TASKS.md
 settings.local.json
+
+# Agent files stay local; engineering rules live in DEVELOPMENT.md
+CLAUDE.md
+AGENTS.md
+CONTRIBUTING.md
+.cursorrules
