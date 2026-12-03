@@ -318,7 +318,7 @@ class ZoneRefused(ValueError):
     """A zone the guided *56 sequence must not be sent for.
 
     Named like Home Assistant's translated exceptions so each raise carries a
-    literal key the repository's validator checks against strings.json.
+    literal key the repository's validator checks against translations/en.json.
     """
 
     def __init__(

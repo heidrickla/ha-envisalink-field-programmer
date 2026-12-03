@@ -77,7 +77,7 @@ RECONNECT_BACKOFF_MAX: Final = 300
 # silence: long enough that it is not a reboot.
 RECONNECT_FAILURES_BEFORE_ISSUE: Final = 5
 
-# Repair issues. tools/validate_local.py pins strings.json against this list.
+# Repair issues. tools/validate_local.py pins translations/en.json against this list.
 ISSUE_TPI_SESSION_BUSY: Final = "tpi_session_busy"
 # Raised when a guided operation ends without the panel reporting Program
 # Mode closed again, and cleared by that report or by the user's word.

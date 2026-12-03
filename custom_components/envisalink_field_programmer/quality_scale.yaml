@@ -274,9 +274,9 @@ rules:
     status: done
     comment: |
       Every entity name comes from a translation key with an entity section
-      in strings.json; the numbered ones carry the partition or zone number
-      as a placeholder. The one exception is a zone the user has named in the
-      options, which is their own text and is shown as typed. Every select
+      in translations/en.json; the numbered ones carry the partition or zone number
+      as a placeholder. The one exception is a zone with a name stored in
+      the entry's zone names, which is that text and is shown as typed. Every select
       option and the result sensor's three outcomes are translated too, which
       is why the options are slugs rather than raw Vista codes: a zone type of
       "09" is not a name. The offline validator fails a key the strings do not
