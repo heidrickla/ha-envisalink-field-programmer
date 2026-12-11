@@ -6,8 +6,6 @@ Arm, disarm and watch a Honeywell/Ademco VISTA alarm panel over a local EyezOn E
 
 ![The device page's Configuration and Diagnostic sections: the programming form, its three buttons and the result sensor](docs/images/programming.png)
 
-Field programming on the panel's device page: the form, the Confirm programming switch, the three buttons and the last result.
-
 ## Install
 
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=heidrickla&repository=ha-envisalink-field-programmer&category=integration)
@@ -29,7 +27,6 @@ A module found on the network is also offered under Settings, Devices & services
 | Module | EyezOn Envisalink EVL-3 or EVL-4 on the local network, TPI port 4025 reachable from Home Assistant |
 | Panel | Honeywell/Ademco VISTA-21iP, 20P, 15P or 10P for full field programming; VISTA-128BP/250BP for timing only; see [Panel model support](docs/reference.md#panel-model-support) |
 | Credentials | The Envisalink's web password; a panel user code and the installer code are optional |
-| TPI session | The module's one TPI session, so any other Envisalink integration is disabled |
 | Home Assistant | 2026.3 or newer |
 
 ## Setup
@@ -70,7 +67,7 @@ Reconfigure changes the address, password, panel model and the zone and partitio
 | Action | `toggle_zone_bypass` | Bypass or un-bypass one zone; open to every user |
 | Repairs | Envisalink is not answering; Program Mode may still be open | Name the usual cause, or settle a Program Mode left in doubt |
 
-Admin only: a signed-in user who is not an administrator is refused; automations run them. Every guided write opens installer Program Mode. Read [Safety](docs/field-programming.md#safety-read-this) before the first one.
+Administrators and automations can run guided writes. Read [Safety](docs/field-programming.md#safety-read-this) before opening installer Program Mode.
 
 ## Example
 
@@ -101,7 +98,7 @@ At 22:00 the panel bypasses zone 5 and Zone 5 Bypass reads on. Entity ids follow
 | [PROGRAMMING.md](PROGRAMMING.md) | Field programming step by step, for a first-time installer |
 | [PROGRAM_MODE_STATE.md](PROGRAM_MODE_STATE.md) | The Program Mode state transition table |
 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Setup errors, refusals, repairs, debug logging |
-| [DEVELOPMENT.md](DEVELOPMENT.md) | Test environment, gates and contributing |
+| [Development](docs/development.md) | Test environment, gates and contributing |
 | [SECURITY.md](SECURITY.md) | Reporting a security issue |
 | [CHANGELOG.md](CHANGELOG.md) | Changes by version |
 | [Issues](https://github.com/heidrickla/ha-envisalink-field-programmer/issues) | Bug reports and requests |

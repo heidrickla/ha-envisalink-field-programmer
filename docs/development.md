@@ -7,7 +7,7 @@ How to build this repo's test environment from scratch, and what to check when t
 | Step | How |
 |---|---|
 | Report a bug or ask for a panel model | An issue on [GitHub](https://github.com/heidrickla/ha-envisalink-field-programmer/issues), with a diagnostics download attached (it is redacted) |
-| Report a security issue | Privately, as [SECURITY.md](SECURITY.md) describes |
+| Report a security issue | Privately, as [SECURITY.md](../SECURITY.md) describes |
 | Send a change | A pull request; `tools/gates.sh tests`, `mypy`, `ruff` and `validate` each pass before it is opened |
 | A change to keystrokes | Cite the programming guide page in `field_programming.py` and add an exact keystroke-string test |
 
