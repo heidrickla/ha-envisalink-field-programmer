@@ -1,10 +1,12 @@
 # Envisalink Field Programmer
 
-[![CI](https://github.com/heidrickla/ha-envisalink-field-programmer/actions/workflows/ci.yml/badge.svg)](https://github.com/heidrickla/ha-envisalink-field-programmer/actions/workflows/ci.yml) [![Tests](https://github.com/heidrickla/ha-envisalink-field-programmer/actions/workflows/tests.yml/badge.svg)](https://github.com/heidrickla/ha-envisalink-field-programmer/actions/workflows/tests.yml) [![HACS](https://img.shields.io/badge/HACS-custom-orange.svg)](https://hacs.xyz) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-
 Arm, disarm and watch a Honeywell/Ademco VISTA alarm panel over a local EyezOn Envisalink with no cloud, and change its zone types, delays and function keys from Home Assistant with guided installer field programming.
 
-![The device page's Configuration and Diagnostic sections: the programming form, its three buttons and the result sensor](docs/images/programming.png)
+![Envisalink Field Programmer overview showing device info, the partition control and zone sensors](docs/images/device.png)
+
+The Home Assistant device page with a simulated panel. See the [programming form](docs/field-programming.md#the-device-page) for guided writes.
+
+[![CI](https://github.com/heidrickla/ha-envisalink-field-programmer/actions/workflows/ci.yml/badge.svg)](https://github.com/heidrickla/ha-envisalink-field-programmer/actions/workflows/ci.yml) [![Tests](https://github.com/heidrickla/ha-envisalink-field-programmer/actions/workflows/tests.yml/badge.svg)](https://github.com/heidrickla/ha-envisalink-field-programmer/actions/workflows/tests.yml) [![HACS](https://img.shields.io/badge/HACS-custom-orange.svg)](https://hacs.xyz) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 ## Install
 
