@@ -10,6 +10,10 @@ from __future__ import annotations
 
 import asyncio
 
+# Frames captured from a VISTA-21iP behind an EVL-4 on 2026-12-13.
+PROGRAM_MODE_ENTRY_FRAME = "%00,01,0040,20,00,Installer Code                20$"
+DISARMED_READY_FRAME = "%00,01,1C08,08,00,****DISARMED****  Ready to Arm  $"
+
 
 class FakeEnvisalinkServer:
     """A minimal fake EVL TPI server for one connection at a time."""
@@ -45,6 +49,10 @@ class FakeEnvisalinkServer:
         # a wrong installer code, armed, or locked out with *98 would be.
         self.program_mode_entry: str | None = "4112800"
         self.report_exit = True
+        # "keypad" reports Program Mode the way the VISTA-21iP behind an EVL-4
+        # did on 2026-12-13: no CID events, only the keypad display, with the
+        # entry prompt on opening and the disarmed display after *99.
+        self.program_mode_style = "cid"
         # More reports, keyed by what the typed keys end with, sent in the
         # same write as the keypress's acknowledgement.
         self.extra_reports: dict[str, str] = {}
@@ -190,7 +198,8 @@ class FakeEnvisalinkServer:
                     # A refused command never reaches the panel.
                     if response == "00":
                         out += "".join(
-                            f"%03,{r}$" for r in self._panel_reports(*parsed)
+                            r if r.startswith("%") else f"%03,{r}$"
+                            for r in self._panel_reports(*parsed)
                         )
                         out += self._partition_answer(*parsed)
                     if out:
@@ -208,14 +217,19 @@ class FakeEnvisalinkServer:
             r for end, r in self.extra_reports.items() if self._typed.endswith(end)
         ]
         # qualifier, CID event, partition 01, zone or user 000
+        keypad = self.program_mode_style == "keypad"
         if not self.in_program_mode and self.program_mode_entry is not None:
             if self._typed.endswith(self.program_mode_entry):
                 self.in_program_mode = True
-                reports.insert(0, "1627" + "01" + "000")
+                reports.insert(
+                    0, PROGRAM_MODE_ENTRY_FRAME if keypad else "1627" + "01" + "000"
+                )
         elif self.in_program_mode and self._typed.endswith("*99"):
             self.in_program_mode = False
             if self.report_exit:
-                reports.append("1628" + "01" + "000")
+                reports.append(
+                    DISARMED_READY_FRAME if keypad else "1628" + "01" + "000"
+                )
         return reports
 
     def _partition_answer(self, code: str, data: str) -> str:

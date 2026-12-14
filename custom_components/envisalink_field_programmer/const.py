@@ -182,7 +182,8 @@ ICON_LED_BITS: Final[dict[str, int]] = {
 # are locked out, and getting stuck may require a physical power cycle.
 # This protocol has no dedicated event for it. It shows up as CID event 627
 # ("Program Mode Entry") via EVT_REALTIME_CID_EVENT, which is how the
-# coordinator detects it.
+# coordinator detects it, or as the keypad's Program Mode entry prompt, which
+# is all a VISTA-21iP behind an EVL-4 showed (state_machine.py).
 INSTALLERS_MODE_CID_EVENT: Final = 627
 INSTALLERS_MODE_EXIT_CID_EVENT: Final = 628
 # How long a guided operation waits for each report: 627 after typing the

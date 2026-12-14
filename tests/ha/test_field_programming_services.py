@@ -25,6 +25,7 @@ from custom_components.envisalink_field_programmer.client import (
 )
 from custom_components.envisalink_field_programmer.const import DOMAIN
 from custom_components.envisalink_field_programmer.models import ProgramMode
+from tests.helpers import DISARMED_READY_FRAME
 
 from .conftest import setup_entry, unload_entry
 
@@ -584,6 +585,38 @@ async def test_nothing_follows_the_entry_until_the_panel_reports_program_mode(
     await fake_server.enter_program_mode()
     await call
     assert _typed(fake_server) == "4112800*57A*1*03*0**99"
+    await _unload(hass, entry)
+
+
+async def test_the_keypad_s_program_mode_prompt_completes_the_operation(
+    hass, fake_server
+):
+    # A VISTA-21iP behind an EVL-4 reported Program Mode only on the keypad
+    # display (2026-12-13): the entry prompt opens it and the disarmed display
+    # after *99 closes it, with no CID 627 or 628.
+    entry = await _setup_entry(hass, fake_server)
+    fake_server.program_mode_style = "keypad"
+    await _program_key_a(hass, entry)
+    assert _typed(fake_server) == "4112800*57A*1*03*0**99"
+    assert _issue(hass, entry) is None
+    await _unload(hass, entry)
+
+
+async def test_a_disarmed_display_before_the_prompt_sends_nothing_more(
+    hass, fake_server, monkeypatch
+):
+    # The panel staying in normal mode keeps showing its disarmed display:
+    # that is not the entry prompt, so nothing follows the 800.
+    monkeypatch.setattr(field_programming_services, "PROGRAM_MODE_REPORT_TIMEOUT", 0.3)
+    entry = await _setup_entry(hass, fake_server)
+    fake_server.program_mode_style = "keypad"
+    fake_server.program_mode_entry = None
+    fake_server.extra_reports = {"4112800": DISARMED_READY_FRAME}
+    with pytest.raises(HomeAssistantError) as raised:
+        await _program_key_a(hass, entry)
+    assert raised.value.translation_key == "program_mode_not_confirmed"
+    await asyncio.sleep(0.1)
+    assert _typed(fake_server) == "4112800"
     await _unload(hass, entry)
 
 

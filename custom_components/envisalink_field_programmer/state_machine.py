@@ -49,6 +49,17 @@ _LOGGER = logging.getLogger(__name__)
 # behind it.
 _EXIT_DELAY_ALPHA_MARKERS = ("you may exit now", "may exit now")
 
+# A VISTA-21iP behind an EVL-4 sent neither CID 627 nor 628 over the TPI when
+# Program Mode opened and closed (captured 2026-12-13). The keypad display is
+# what changes: code + 800 brought "%00,01,0040,20,00,Installer Code     20",
+# and *99 brought back "****DISARMED****  Ready to Arm". The entry prompt is
+# only ever shown in Program Mode, so it counts as the panel's report that
+# Program Mode is open; a disarmed normal-mode display after that counts as
+# the report that it closed.
+_PROGRAM_MODE_ENTRY_ALPHA = "installer code"
+_PROGRAM_MODE_ENTRY_FIELD = "20"
+_NORMAL_MODE_ALPHA = "disarmed"
+
 # Ticks (5s each) at or below which a zone is still considered "open" in the
 # zone timer dump, per pyenvisalink's own observation: "The envisalink never
 # seems to report back exactly 0 seconds for an open zone. It always seems
@@ -149,12 +160,20 @@ class ProgramModeReport(Enum):
     CLOSED = "closed"
     # A tracked partition reported armed.
     ARMED = "armed"
+    # A tracked partition showed the disarmed normal-mode display. It closes
+    # a Program Mode the display opened; on its own it says nothing.
+    NORMAL = "normal"
 
 
 def program_mode_report(
     event: TPIEvent, num_partitions: int
 ) -> ProgramModeReport | None:
-    """CID 627 and 628, or an armed keypad update from a partition 1..num_partitions."""
+    """CID 627 and 628, or a keypad update from a partition 1..num_partitions.
+
+    A keypad update reports Program Mode open when it shows the entry prompt
+    ("Installer Code", field 20), armed when an armed icon is lit, and normal
+    when it shows the disarmed normal-mode display.
+    """
     if event.code == EVT_REALTIME_CID_EVENT:
         try:
             cid_event = int(event.fields["cid_event"])
@@ -178,6 +197,13 @@ def program_mode_report(
     flags = _decode_icon_flags(str(event.fields.get("icon_led_hex", "")))
     if flags["armed_away"] or flags["armed_stay"]:
         return ProgramModeReport.ARMED
+    alpha = str(event.fields.get("alpha", "")).strip().lower()
+    if event.fields.get(
+        "zone_or_beep_field"
+    ) == _PROGRAM_MODE_ENTRY_FIELD and alpha.startswith(_PROGRAM_MODE_ENTRY_ALPHA):
+        return ProgramModeReport.OPENED
+    if _NORMAL_MODE_ALPHA in alpha:
+        return ProgramModeReport.NORMAL
     return None
 
 

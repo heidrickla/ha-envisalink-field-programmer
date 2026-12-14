@@ -196,6 +196,35 @@ def test_program_mode_reports_are_627_628_and_a_tracked_armed_partition():
         assert report(event) is None, event
 
 
+def test_the_keypad_display_reports_program_mode_on_a_vista_21ip():
+    # Frames captured from a VISTA-21iP behind an EVL-4 on 2026-12-13, which
+    # sent no CID 627 or 628 for Program Mode.
+    def report(payload):
+        return program_mode_report(build_event("%00", payload), 1)
+
+    assert report("01,0040,20,00,Installer Code                20") is (
+        ProgramModeReport.OPENED
+    )
+    assert report("01,1C08,08,00,****DISARMED****  Ready to Arm  ") is (
+        ProgramModeReport.NORMAL
+    )
+    # The prompt text without its field, or the field without the prompt,
+    # and a not-ready display say nothing about Program Mode.
+    for payload in (
+        "01,0040,08,00,Installer Code                20",
+        "01,0040,20,00,FAULT 20 GARAGE DOOR",
+        "01,0008,08,00,FAULT 03 FRONT DOOR",
+    ):
+        assert report(payload) is None, payload
+    # An untracked partition's prompt is not this entry's report.
+    assert (
+        program_mode_report(
+            build_event("%00", "02,0040,20,00,Installer Code                20"), 1
+        )
+        is None
+    )
+
+
 def test_folding_events_leaves_the_stored_program_mode_alone():
     # The coordinator stores Program Mode; the fold only reports it.
     state = _state()

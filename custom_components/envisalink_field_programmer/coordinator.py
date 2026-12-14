@@ -910,6 +910,10 @@ class VistaConsoleCoordinator(DataUpdateCoordinator[VistaState]):
             self._transition(
                 ModeEvent.ARMED_REPORT, holding=self._keypad_holder is not None
             )
+        elif report is ProgramModeReport.NORMAL and self._mode.mode is ProgramMode.OPEN:
+            # Program Mode was reported open and the panel now shows its
+            # disarmed normal-mode display: it has left Program Mode.
+            self._transition(ModeEvent.CLOSE_REPORT)
         elif event.code == "%00":
             self._transition(ModeEvent.DISARMED_REPORT)
         if event.code == "%00":
