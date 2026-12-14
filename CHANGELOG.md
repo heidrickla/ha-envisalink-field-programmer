@@ -4,6 +4,16 @@ Notable changes to this integration, newest first. The format follows [Keep a Ch
 
 Dates are the day the work landed on `main`, which is not the day a release was cut.
 
+## [0.8.6] - 2026-12-13
+
+### Fixed
+
+- Guided operations recognise Program Mode from the keypad display when the panel sends no Contact ID 627 or 628. A VISTA-21iP behind an EVL-4 shows `Installer Code 20` on entry and its disarmed display after `*99`, and sends nothing else. Before this, every guided operation on that panel stopped after `800`.
+
+### Changed
+
+- The README's How it is checked section records the function key test on an EVL-4 and VISTA-21iP.
+
 ## [0.8.5] - 2026-12-03
 
 ### Fixed

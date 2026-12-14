@@ -89,6 +89,12 @@ automation:
 
 At 22:00 the panel bypasses zone 5 and Zone 5 Bypass reads on. Entity ids follow your Envisalink's address; this one assumes an entry titled "Envisalink Field Programmer (203.0.113.50)".
 
+## How it is checked
+
+- 587 automated tests run against a simulated Envisalink, including the keypad frames captured below.
+- On 2026-12-13 `program_function_key` ran on an EVL-4 and a VISTA-21iP: key A, partition 1, Default emergency (the value the key already held). That panel sent no Contact ID 627 or 628 over the TPI. Program Mode showed only on the keypad display, as `Installer Code 20` on entry and the disarmed display after `*99`. The integration sent `*57A` only after the entry prompt arrived, finished in 10 seconds, and left the panel disarmed and ready.
+- The build before it waited for Contact ID 627 alone. On the same panel it stopped after `800` and sent nothing more, so the guard held when no report came.
+
 ## Documentation
 
 | Page | Covers |
