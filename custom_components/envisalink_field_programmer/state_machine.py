@@ -78,7 +78,10 @@ def invalid_keypad_field(event: TPIEvent) -> tuple[str, int] | None:
     checks = (
         ("partition", r"0?[1-8]"),
         ("icon_led_hex", r"[0-9A-Fa-f]{4}"),
-        ("zone_or_beep_field", r"(?:0|[0-9]{2,3})"),
+        # Decimal normally; in Program Mode the "Field?" prompt carries two hex
+        # digits ("FF", then "F9" as a field number is typed; captured from a
+        # VISTA-21iP behind an EVL-4 on 2026-12-13).
+        ("zone_or_beep_field", r"(?:0|[0-9]{2,3}|[0-9A-Fa-f]{2})"),
         ("beep_hex", r"[0-9A-Fa-f]{2}"),
         ("alpha", r"[\x20-\x7e]{1,32}"),
     )

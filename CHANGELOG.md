@@ -4,6 +4,12 @@ Notable changes to this integration, newest first. The format follows [Keep a Ch
 
 Dates are the day the work landed on `main`, which is not the day a release was cut.
 
+## [Unreleased]
+
+### Fixed
+
+- Keypad updates for the Program Mode "Field?" prompt are no longer rejected as malformed. That prompt carries two hex digits (`FF`, `F9`) where a zone number usually is, which logged a "Rejected %00 keypad update" warning and dropped the update while an operation was in Program Mode.
+
 ## [0.8.6] - 2026-12-13
 
 ### Fixed

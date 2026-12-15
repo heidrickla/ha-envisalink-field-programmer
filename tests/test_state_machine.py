@@ -225,6 +225,27 @@ def test_the_keypad_display_reports_program_mode_on_a_vista_21ip():
     )
 
 
+def test_the_program_mode_field_prompt_is_a_valid_keypad_update():
+    # Frames captured from a VISTA-21iP behind an EVL-4 on 2026-12-13: the
+    # "Field?" prompt carries hex digits where a zone number usually is.
+    invalid_keypad_field = _state_machine.invalid_keypad_field
+    for payload in (
+        "01,0C40,FF,00,Field?                          ",
+        "01,0840,F9,00,Field?                         9",
+    ):
+        assert invalid_keypad_field(build_event("%00", payload)) is None, payload
+        assert program_mode_report(build_event("%00", payload), 1) is None, payload
+    for payload in (
+        "01,0C40,F,00,Field?",
+        "01,0C40,FFF,00,Field?",
+        "01,0C40,GG,00,Field?",
+    ):
+        assert invalid_keypad_field(build_event("%00", payload)) == (
+            "zone_or_beep_field",
+            len(payload.split(",")[2]),
+        ), payload
+
+
 def test_folding_events_leaves_the_stored_program_mode_alone():
     # The coordinator stores Program Mode; the fold only reports it.
     state = _state()
