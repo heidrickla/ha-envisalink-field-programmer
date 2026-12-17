@@ -25,7 +25,7 @@ from custom_components.envisalink_field_programmer.client import (
 )
 from custom_components.envisalink_field_programmer.const import DOMAIN
 from custom_components.envisalink_field_programmer.models import ProgramMode
-from tests.helpers import DISARMED_READY_FRAME
+from tests.helpers import DISARMED_READY_FRAME, PARTITION_2_DISARMED_READY_FRAME
 
 from .conftest import setup_entry, unload_entry
 
@@ -368,8 +368,8 @@ async def test_guided_programming_refused_for_dsc(hass, fake_server):
 
 
 async def test_zone_programming_refused_for_commercial_vista(hass, fake_server):
-    # The commercial VISTA-128BP supports guided timing but not zone
-    # programming (its #93 zone menu is not driven), so program_zone is refused.
+    # The commercial VISTA-128BP drives no guided operation (its #93 zone menu
+    # is not driven), so program_zone is refused.
     entry = await _setup_entry(hass, fake_server, panel_model="vista_128bp")
     with pytest.raises(ServiceValidationError, match="not available"):
         await hass.services.async_call(
@@ -388,48 +388,26 @@ async def test_zone_programming_refused_for_commercial_vista(hass, fake_server):
     await _unload(hass, entry)
 
 
-async def test_commercial_vista_timing_sends_expected_keystrokes(hass, fake_server):
-    # Commercial timing IS supported: set Exit Delay #1 (*10) = 4 units (60s) on
-    # partition 1. Requires confirm_unverified_model (128BP is provisional).
+async def test_commercial_vista_timing_is_refused_and_sends_nothing(hass, fake_server):
+    # Commercial guided timing is not driven until someone confirms it on a
+    # panel, so set_system_timing is refused before any key is sent.
     entry = await _setup_entry(hass, fake_server, panel_model="vista_128bp")
-    fake_server.program_mode_entry = "41128000"
-    await hass.services.async_call(
-        DOMAIN,
-        "set_system_timing",
-        {
-            "entry_id": entry.entry_id,
-            "field": "10",
-            "value": 4,
-            "partition": 1,
-            "confirm": True,
-            "confirm_unverified_model": True,
-        },
-        blocking=True,
-    )
-    await asyncio.sleep(0.05)
-    frames = [d for c, d in fake_server.received if c == "03"]
-    full = "".join(d.split(",", 1)[1] for d in frames)
-    # <code>8000 (commercial entry) + *91<p> (select partition) + *10<vv> + *99
-    assert full == "41128000*911*1004*99"
-    await _unload(hass, entry)
-
-
-async def test_commercial_vista_timing_rejects_residential_field(hass, fake_server):
-    # Residential field number 34 is not valid on a commercial panel.
-    entry = await _setup_entry(hass, fake_server, panel_model="vista_128bp")
-    with pytest.raises(ServiceValidationError, match="not valid"):
+    with pytest.raises(ServiceValidationError, match="not available"):
         await hass.services.async_call(
             DOMAIN,
             "set_system_timing",
             {
                 "entry_id": entry.entry_id,
-                "field": "34",
-                "value": 45,
+                "field": "10",
+                "value": 4,
+                "partition": 1,
                 "confirm": True,
                 "confirm_unverified_model": True,
             },
             blocking=True,
         )
+    await asyncio.sleep(0.05)
+    assert [d for c, d in fake_server.received if c == "03"] == []
     await _unload(hass, entry)
 
 
@@ -598,6 +576,27 @@ async def test_the_keypad_s_program_mode_prompt_completes_the_operation(
     fake_server.program_mode_style = "keypad"
     await _program_key_a(hass, entry)
     assert _typed(fake_server) == "4112800*57A*1*03*0**99"
+    assert _issue(hass, entry) is None
+    await _unload(hass, entry)
+
+
+async def test_another_partition_s_disarmed_display_does_not_end_the_operation(
+    hass, fake_server
+):
+    # On an entry with two partitions, partition 2 keeps reporting its
+    # disarmed display while partition 1 is in Program Mode. Only partition
+    # 1's display after *99 is the exit.
+    entry = await setup_entry(
+        hass,
+        fake_server,
+        options={"installer_code": "4112"},
+        num_partitions=2,
+    )
+    fake_server.program_mode_style = "keypad"
+    fake_server.extra_reports = {"4112800": PARTITION_2_DISARMED_READY_FRAME}
+    await _program_key_a(hass, entry)
+    assert _typed(fake_server) == "4112800*57A*1*03*0**99"
+    assert entry.runtime_data.data.system.program_mode is ProgramMode.CLOSED
     assert _issue(hass, entry) is None
     await _unload(hass, entry)
 

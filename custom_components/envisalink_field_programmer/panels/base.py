@@ -43,10 +43,9 @@ class PanelFamily(StrEnum):
 class GuidedOp(StrEnum):
     """The guided-programming operations a dialect may or may not support.
 
-    A dialect can support some but not all: e.g. the commercial VISTA panels
-    use simple ``*09``-``*12`` data-field edits for timing (supported) but a
-    complex, conditional ``#93`` menu for zones (not driven here), so they
-    support ``TIMING`` only.
+    A dialect can support some but not all: the residential VISTA dialect
+    supports all three, while the commercial VISTA and DSC dialects drive
+    none.
     """
 
     ZONE = "zone"
@@ -121,7 +120,7 @@ class TimingFieldDef:
     ``key`` is the dialect-native field identifier (e.g. VISTA residential
     ``"34"`` for exit delay, or commercial ``"10"``). ``partition_specific``
     is True for fields that must be scoped to a partition before editing (the
-    commercial panels' ``*09``-``*12`` are). The actual keystroke translation
+    commercial panels' ``*09``-``*12`` are, though they are not driven). The actual keystroke translation
     and range validation live in :meth:`PanelDialect.build_timing_keystrokes`.
     """
 
@@ -177,9 +176,10 @@ class PanelDialect(Protocol):
     The three services (``program_zone`` -> ZONE, ``set_system_timing`` ->
     TIMING, ``program_function_key`` -> FUNCTION_KEY) each check membership
     here and refuse operations not in the set. VISTA residential supports all
-    three; the commercial VISTA dialect supports only TIMING (its ``#93`` zone
-    flow is too conditional to drive blind); DSC supports none (positional
-    whole-section programming + a Honeywell-only transport)."""
+    three; the commercial VISTA dialect supports none (its ``#93`` zone flow is
+    too conditional to drive blind, and its ``*09``-``*12`` timing builder is
+    kept as reference until confirmed on a panel); DSC supports none
+    (positional whole-section programming + a Honeywell-only transport)."""
 
     guided_field_programming_note: str
     """Human-facing explanation shown when a guided operation is unavailable

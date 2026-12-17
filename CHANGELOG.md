@@ -9,6 +9,11 @@ Dates are the day the work landed on `main`, which is not the day a release was 
 ### Fixed
 
 - Keypad updates for the Program Mode "Field?" prompt are no longer rejected as malformed. That prompt carries two hex digits (`FF`, `F9`) where a zone number usually is, which logged a "Rejected %00 keypad update" warning and dropped the update while an operation was in Program Mode.
+- On an entry with two or more partitions, a disarmed display from another partition no longer ends Program Mode. Only the partition that showed the `Installer Code` prompt, or the one the opening sequence typed on, closes it with its disarmed display; otherwise only Contact ID 628 does. Before this, partition 2 staying disarmed while partition 1 was in Program Mode cleared the state and its repair issue, and arm, disarm and bypass were allowed again.
+
+### Removed
+
+- Guided timing on the commercial VISTA-128BP/250BP. Its `*09`-`*12` builder is derived from the guide and has not been confirmed on a panel, so no guided operation is offered on these models; arm, disarm and bypass still work.
 
 ## [0.8.6] - 2026-12-13
 

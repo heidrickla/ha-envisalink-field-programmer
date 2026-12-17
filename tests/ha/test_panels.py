@@ -107,14 +107,11 @@ def test_vista_residential_timing_builder():
 # --- Commercial VISTA dialect ---------------------------------------------
 
 
-def test_commercial_vista_dialect_supports_timing_only():
-    from custom_components.envisalink_field_programmer.panels import (
-        GuidedOp,
-        get_dialect,
-    )
+def test_commercial_vista_dialect_drives_no_guided_operation():
+    from custom_components.envisalink_field_programmer.panels import get_dialect
 
     dialect = get_dialect("vista_128bp")
-    assert dialect.supported_guided_ops == frozenset({GuidedOp.TIMING})
+    assert dialect.supported_guided_ops == frozenset()
     # 250BP shares the same commercial dialect.
     assert get_dialect("vista_250bp") is dialect
 

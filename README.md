@@ -27,7 +27,7 @@ A module found on the network is also offered under Settings, Devices & services
 | Need | Detail |
 |---|---|
 | Module | EyezOn Envisalink EVL-3 or EVL-4 on the local network, TPI port 4025 reachable from Home Assistant |
-| Panel | Honeywell/Ademco VISTA-21iP, 20P, 15P or 10P for full field programming; VISTA-128BP/250BP for timing only; see [Panel model support](docs/reference.md#panel-model-support) |
+| Panel | Honeywell/Ademco VISTA-21iP, 20P, 15P or 10P for full field programming; VISTA-128BP/250BP for arm, disarm and bypass only; see [Panel model support](docs/reference.md#panel-model-support) |
 | Credentials | The Envisalink's web password; a panel user code and the installer code are optional |
 | Home Assistant | 2026.3 or newer |
 

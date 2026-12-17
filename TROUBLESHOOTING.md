@@ -61,7 +61,7 @@ Settings, Devices & services, Envisalink Field Programmer, then the device. The 
 
 ### I don't see any programming fields at all
 
-The device page only offers the operations the selected panel model's dialect drives. A DSC entry gets none of them, and a commercial VISTA (128BP/250BP) gets the timing form only, rather than buttons that always refuse. Arm, disarm and bypass work on every VISTA model. On DSC they wait on a DSC transport, the same one guided programming waits on. See [Panel model support](docs/reference.md#panel-model-support).
+The device page only offers the operations the selected panel model's dialect drives. A DSC entry and a commercial VISTA (128BP/250BP) get none of them, rather than buttons that always refuse. Arm, disarm and bypass work on every VISTA model. On DSC they wait on a DSC transport, the same one guided programming waits on. See [Panel model support](docs/reference.md#panel-model-support).
 
 ### A button says it needs the Confirm programming switch on
 

@@ -36,10 +36,10 @@ Per-model verification, see :class:`~.base.Verification`:
     language differs: program mode opens with ``<code>8000``, zones are
     programmed through the conditional ``#93`` menu, and entry/exit timing
     lives in partition-specific fields ``*09``-``*12`` in 15-second units.
-    Guided timing is driven, being plain data-field edits. Guided zone
-    programming is not: the ``#93`` flow is too conditional to drive blind.
-    PROVISIONAL, because the timing builder is guide-derived rather than
-    hardware-confirmed.
+    No guided operation is driven on these panels: the ``#93`` zone flow is
+    too conditional to drive blind, and the ``*09``-``*12`` timing builder is
+    guide-derived and kept as reference until someone confirms it on a panel.
+    Arm, disarm and bypass work.
 
 Each residential model's ``*56`` prompts and zone numbering are in
 ``VISTA_ZONE_LAYOUTS``, read against its own guide.
@@ -240,19 +240,21 @@ _COMMERCIAL_TIMING_FIELDS: dict[str, TimingFieldDef] = {
 class CommercialVistaDialect:
     """VISTA-128BP/250BP dialect: ``<code>8000`` entry, ``*09``-``*12`` timing.
 
-    Supports guided timing only. The ``#93`` zone-programming menu is
-    conditional and interactive, branching per zone type and enrolling
-    wireless serials, so it is not driven blind. ``GuidedOp.ZONE`` and
-    ``FUNCTION_KEY`` are absent and those actions refuse commercial panels.
-    The zone-type table above is reference only.
+    Drives no guided operation, so every guided action refuses these panels.
+    Arm, disarm and bypass work. The ``*09``-``*12`` timing builder and field
+    table (from K5894PRV6) are kept as reference and are not driven until
+    someone confirms them on a panel. The ``#93`` zone-programming menu is
+    conditional and interactive, so it is not driven blind either, and the
+    zone-type table above is reference only.
     """
 
     family = PanelFamily.VISTA
-    supported_guided_ops = frozenset({GuidedOp.TIMING})
+    supported_guided_ops: frozenset[GuidedOp] = frozenset()  # none driven
     guided_field_programming_note = (
-        "Commercial VISTA (128BP/250BP): guided timing (*09-*12) is supported; "
-        "zone programming uses the conditional #93 menu and is not driven here. "
-        "The timing builder is guide-derived (K5894PRV6), not hardware-confirmed."
+        "Commercial VISTA (128BP/250BP): arm, disarm and bypass work; no guided "
+        "operation is driven. The *09-*12 timing builder and field table "
+        "(K5894PRV6) are kept as reference and are not driven until confirmed "
+        "on a panel; zone programming uses the conditional #93 menu."
     )
 
     def zone_types(self) -> dict[int, ZoneTypeDef]:
@@ -366,9 +368,9 @@ VISTA_MODELS: tuple[PanelModel, ...] = (
         dialect_id="vista_commercial",
         notes=(
             "Commercial panel (K5894PRV6): <code>8000 entry, #93 menu zone "
-            "programming, *09-*12 timing in 15-second units. Guided timing is "
-            "supported (guide-derived, not hardware-confirmed -- stays "
-            "PROVISIONAL); guided zone programming (#93) is not driven blind. "
+            "programming, *09-*12 timing in 15-second units. No guided "
+            "operation is driven; the timing builder is guide-derived and kept "
+            "as reference until confirmed on a panel. "
             "Arm/disarm/bypass/model selection work."
         ),
         default_zones=8,
@@ -385,8 +387,8 @@ VISTA_MODELS: tuple[PanelModel, ...] = (
         dialect_id="vista_commercial",
         notes=(
             "Large commercial panel; same K5894PRV6 programming language as the "
-            "128BP. Guided timing (*09-*12) supported (guide-derived, "
-            "PROVISIONAL); #93 zone programming not driven. "
+            "128BP. No guided operation is driven (the *09-*12 timing "
+            "builder is guide-derived reference). "
             "Arm/disarm/bypass/model selection work."
         ),
         default_zones=8,

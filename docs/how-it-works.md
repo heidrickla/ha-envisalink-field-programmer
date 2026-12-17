@@ -23,7 +23,7 @@ After five failed reconnects, about two and a half minutes, a repair issue appea
 | No entry-delay state | Exit delay is detected from the keypad's display text. Entry delay, "pending", is not represented, matching the reference `pyenvisalink` implementation. |
 | Zone state lags up to 30 seconds | That is the zone timer dump cadence. Partition state is immediate. |
 | Bypass state is optimistic | The panel does not say which zone was bypassed, so the switch assumes success and clears with the partition's bypass flag. |
-| Commercial VISTA: timing only | Arm, disarm, bypass and guided timing. The device page leaves the zone fields out. |
+| Commercial VISTA: arm, disarm and bypass only | No guided operation is driven, so the device page has no programming form. |
 | DSC PowerSeries: reference | `client.py` speaks Honeywell TPI framing. The DSC dialect supplies the section grammar and the zone-type table and sends nothing. |
 | The programming form is not remembered | It lives in memory while the entry is loaded and clears on a reload or restart. |
 | The panel has no identity over TPI | No serial and no MAC, so an entry is identified by its address. A module's MAC is known only if a DHCP discovery supplied it, and that is what lets a move be followed. |

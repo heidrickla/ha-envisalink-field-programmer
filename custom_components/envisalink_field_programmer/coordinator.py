@@ -43,6 +43,7 @@ from .client import (
 from .const import (
     DEFAULT_KEEPALIVE_INTERVAL,
     DOMAIN,
+    EVT_KEYPAD_UPDATE,
     ISSUE_PROGRAM_MODE_UNKNOWN,
     ISSUE_TPI_SESSION_BUSY,
     PARTITION_REPORT_TIMEOUT,
@@ -72,6 +73,17 @@ from .state_machine import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _keypad_partition(event: TPIEvent) -> int | None:
+    """The partition a keypad update is from, or None for any other event."""
+    if event.code != EVT_KEYPAD_UPDATE:
+        return None
+    try:
+        return int(event.fields["partition"])
+    except KeyError, ValueError:
+        return None
+
 
 # The user code an arm or disarm types before its mode digit. VISTA user codes
 # are four digits; DSC PowerSeries takes four or six. ASCII digits only.
@@ -252,6 +264,10 @@ class VistaConsoleCoordinator(DataUpdateCoordinator[VistaState]):
         # the keypad: an armed report does not settle a doubt it raised.
         self._typing_holder: HeldKeypad | None = None
         self._keypad_holder: HeldKeypad | None = None
+        # The partition whose disarmed display closes an open Program Mode:
+        # the one that showed the entry prompt, else the one the opening
+        # sequence typed on. None leaves the exit to a 628.
+        self._program_mode_partition: int | None = None
         self.data.system.program_mode = self.program_mode
         self._remove_stop_listener: Callable[[], None] | None = None
 
@@ -900,6 +916,13 @@ class VistaConsoleCoordinator(DataUpdateCoordinator[VistaState]):
         report = program_mode_report(event, self.num_partitions)
         if report is ProgramModeReport.OPENED:
             holder = self._typing_holder
+            prompt_partition = _keypad_partition(event)
+            if prompt_partition is not None:
+                self._program_mode_partition = prompt_partition
+            elif holder is not None:
+                self._program_mode_partition = holder._partition
+            elif self._mode.mode is not ProgramMode.OPEN:
+                self._program_mode_partition = None
             self._transition(
                 ModeEvent.OPEN_REPORT,
                 holder=holder.holder() if holder is not None else None,
@@ -910,9 +933,15 @@ class VistaConsoleCoordinator(DataUpdateCoordinator[VistaState]):
             self._transition(
                 ModeEvent.ARMED_REPORT, holding=self._keypad_holder is not None
             )
-        elif report is ProgramModeReport.NORMAL and self._mode.mode is ProgramMode.OPEN:
-            # Program Mode was reported open and the panel now shows its
-            # disarmed normal-mode display: it has left Program Mode.
+        elif (
+            report is ProgramModeReport.NORMAL
+            and self._mode.mode is ProgramMode.OPEN
+            and self._program_mode_partition is not None
+            and _keypad_partition(event) == self._program_mode_partition
+        ):
+            # Program Mode was reported open and the partition it opened on
+            # now shows its disarmed normal-mode display: the panel has left
+            # Program Mode. Another partition's keypad says nothing about it.
             self._transition(ModeEvent.CLOSE_REPORT)
         elif event.code == "%00":
             self._transition(ModeEvent.DISARMED_REPORT)

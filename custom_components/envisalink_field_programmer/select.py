@@ -153,8 +153,9 @@ async def async_setup_entry(
                 attribute="timing_field",
             )
         )
-        # Only the commercial dialect scopes a timing edit to a partition, so
-        # the picker is offered only where it changes what is sent.
+        # Only a dialect with partition-specific timing fields scopes an edit to
+        # a partition (none driven today), so the picker is offered only where
+        # it changes what is sent.
         if any(
             f.partition_specific for f in coordinator.dialect.timing_fields().values()
         ):

@@ -107,7 +107,8 @@ PROGRAM_ZONE_SCHEMA = vol.Schema(
 # The valid timing field ids and value ranges differ by dialect (residential
 # *34/*35/*36/*84 vs. commercial *09-*12), so ``field`` is a plain string here
 # and is validated at runtime against the selected model's dialect. ``partition``
-# matters only for dialects with partition-specific timing (commercial).
+# matters only for dialects with partition-specific timing, and no driven
+# dialect has it.
 SET_SYSTEM_TIMING_SCHEMA = vol.Schema(
     {
         vol.Required(ATTR_ENTRY_ID): cv.string,
@@ -148,9 +149,10 @@ def _require_guided_support(coordinator: VistaConsoleCoordinator, op: GuidedOp) 
     """Refuse a guided operation the selected model's dialect doesn't drive.
 
     Each dialect declares which of ZONE / TIMING / FUNCTION_KEY it supports.
-    E.g. commercial VISTA supports TIMING only (its #93 zone menu is not driven
-    blind), and DSC supports none (positional whole-section programming +
-    Honeywell-only transport). Refuse loudly rather than build meaningless (and
+    E.g. the commercial VISTA and DSC support none (the commercial #93 zone menu
+    is not driven blind, its timing builder is reference until confirmed on a
+    panel, and DSC is positional whole-section programming + a Honeywell-only
+    transport). Refuse loudly rather than build meaningless (and
     potentially destructive) keystrokes.
     """
     if op not in coordinator.dialect.supported_guided_ops:

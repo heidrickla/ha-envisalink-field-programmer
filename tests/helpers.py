@@ -13,6 +13,9 @@ import asyncio
 # Frames captured from a VISTA-21iP behind an EVL-4 on 2026-12-13.
 PROGRAM_MODE_ENTRY_FRAME = "%00,01,0040,20,00,Installer Code                20$"
 DISARMED_READY_FRAME = "%00,01,1C08,08,00,****DISARMED****  Ready to Arm  $"
+# The same display from a second partition, which says nothing about Program
+# Mode opened on partition 1.
+PARTITION_2_DISARMED_READY_FRAME = DISARMED_READY_FRAME.replace("%00,01,", "%00,02,", 1)
 
 
 class FakeEnvisalinkServer:

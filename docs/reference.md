@@ -84,14 +84,14 @@ Refused before anything is sent: zone 9 with zone doubling On; zones 9 to 16 on 
 
 ### `envisalink_field_programmer.set_system_timing`
 
-Guided edit of a single timing data field. Always opens Program Mode, so an installer code must be configured and `confirm` must be true. Available on the residential VISTA models (system-wide fields) and the commercial VISTA-128BP/250BP (partition-specific fields, provisional).
+Guided edit of a single timing data field. Always opens Program Mode, so an installer code must be configured and `confirm` must be true. Available on the residential VISTA models; the commercial VISTA and DSC models refuse it (see [Panel model support](#panel-model-support)).
 
 | Field | Required | Description |
 |---|---|---|
 | `entry_id` | yes | Config entry to program. |
-| `field` | yes | Timing field id for this panel. Residential VISTA: `34` exit delay, `35` entry delay 1, `36` entry delay 2, `84` auto-stay arm. Commercial VISTA: `09` to `12`, entry/exit delay 1 and 2. An id the selected model does not have is refused. |
-| `value` | yes | Residential exit and entry delays: seconds, 0 to 96, or the field's extended-time codes; auto-stay arm: 0 to 3. Commercial fields: units of 15 seconds, 0 or 2 to 15 (4 is 60 seconds). |
-| `partition` | no, default `1` | Partition to program, 1 to 8. Used only by panels with partition-specific timing (commercial VISTA); ignored for residential. |
+| `field` | yes | Timing field id for this panel. Residential VISTA: `34` exit delay, `35` entry delay 1, `36` entry delay 2, `84` auto-stay arm. An id the selected model does not have is refused. |
+| `value` | yes | Residential exit and entry delays: seconds, 0 to 96, or the field's extended-time codes; auto-stay arm: 0 to 3. |
+| `partition` | no, default `1` | Partition to program, 1 to 8. Reserved for partition-specific timing; every driven panel ignores it. |
 | `confirm` | yes | Must be `true`. This always opens Program Mode. |
 | `confirm_unverified_model` | no, default `false` | Must be `true` for any panel model not verified against its own programming guide. |
 
@@ -202,7 +202,7 @@ The wrong keystrokes on a fire or security panel can silence a smoke detector or
 | VISTA-21iP | Honeywell VISTA | Verified | Built from its own programming guide (K14488PRV3). The reference implementation. |
 | VISTA-20P / 15P | Honeywell VISTA | Verified | Cross-checked field by field against the VISTA-15P/20P Programming Guide: program-mode entry, `*56`/`*57` menus, `*34`/`*35`/`*36`/`*84` timing, and the whole zone-type table are identical to the 21iP. The 15P has zones 1-6, 9-34 and 49-56, one partition, and a `*56` menu without the partition prompt, zone doubling or double-balanced wiring. |
 | VISTA-10P | Honeywell VISTA | Verified | Cross-checked against the VISTA-10P Programming Guide. Same grammar and zone types; zones 1-6 hardwired, 9-24 wireless and 49-56 buttons, single partition. Its `*56` menu has no partition prompt and asks hardwire type on zones 1 to 6, zone 1 included. |
-| VISTA-128BP / 250BP | Honeywell VISTA | Provisional, timing only | Commercial panels (K5894PRV6): `<code>8000` entry, partition-specific `*09`-`*12` timing, `#93` zone menu. Guided timing (its own dialect, Provisional, so it needs `confirm_unverified_model`); guided zone programming is refused. Arm, disarm and bypass. |
+| VISTA-128BP / 250BP | Honeywell VISTA | Provisional, guided disabled | Commercial panels (K5894PRV6): `<code>8000` entry, partition-specific `*09`-`*12` timing, `#93` zone menu. The timing builder and field table are kept as reference and nothing guided is sent until timing is confirmed on a panel (its own dialect). Arm, disarm and bypass work. |
 | DSC PC1555 / 1555MX / 1575 / 5010 / 5020 / 1616 / 1832 / 1864 | DSC PowerSeries | Provisional, guided disabled | Section-based (`*8` + code) grammar and zone-definition reference from the DSC manuals (PC1616/1832/1864 v4.6, PC1555MX, PC5020), with the installer-mode guard. Section keystroke builders (`build_dsc_zone_definitions`, `build_dsc_partition_timing`) are in the dialect; the transport speaks Honeywell TPI framing, so nothing is sent to a DSC panel. |
 
-The four Verified residential VISTA panels are fully field-programmable. The commercial VISTA panels add guided timing at Provisional, so check the result at the keypad; arm, disarm and bypass work on them. The DSC models are selectable for the zone-type reference the dialect carries and send nothing to the panel. Planned: a commercial `#93` zone builder and a DSC transport.
+The four Verified residential VISTA panels are fully field-programmable. The commercial VISTA panels send no guided operation, and arm, disarm and bypass work on them. The DSC models are selectable for the zone-type reference the dialect carries and send nothing to the panel. Planned: a commercial `#93` zone builder and a DSC transport.

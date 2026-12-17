@@ -167,10 +167,9 @@ set_system_timing:
   description: >-
     Guided edit of a single timing data field. Valid field numbers and value
     encodings depend on the panel model: residential VISTA uses 34 (exit
-    delay), 35/36 (entry delay 1/2) in seconds and 84 (auto-stay 0-3);
-    commercial VISTA-128BP/250BP use 09-12 (entry/exit delay 1/2) in units of
-    15 seconds (0, or 2-15), which are partition-specific. Always opens Program
-    Mode, so an installer code must be configured and confirm must be true.
+    delay), 35/36 (entry delay 1/2) in seconds and 84 (auto-stay 0-3). Only
+    the residential VISTA models drive it; the commercial VISTA and DSC models
+    refuse it. Always opens Program Mode, so an installer code must be configured and confirm must be true.
   fields:
     entry_id:
       name: Config entry
@@ -182,9 +181,8 @@ set_system_timing:
     field:
       name: Field
       description: >-
-        Timing field id for this panel. Residential VISTA: 34/35/36/84.
-        Commercial VISTA (128BP/250BP): 09/10/11/12. An invalid id for the
-        selected model is refused.
+        Timing field id for this panel. Residential VISTA: 34/35/36/84. An
+        invalid id for the selected model is refused.
       required: true
       selector:
         text:
@@ -192,8 +190,7 @@ set_system_timing:
       name: Value
       description: >-
         New value. Residential exit/entry delays (34/35/36): seconds (0-96)
-        or the field's extended-time codes; auto-stay (84): 0-3. Commercial
-        (09-12): units of 15 seconds, 0 or 2-15 (e.g. 4 = 60 seconds).
+        or the field's extended-time codes; auto-stay (84): 0-3.
       required: true
       selector:
         number:
@@ -204,9 +201,8 @@ set_system_timing:
       name: Partition
       description: >-
         Partition to program (1-8), no higher than the panel model's partition
-        count. Only used by panels with partition-specific timing fields
-        (commercial VISTA 09-12); ignored for residential. The keys themselves
-        go to partition 1's keypad.
+        count. Reserved for partition-specific timing; every driven panel
+        ignores it. The keys themselves go to partition 1's keypad.
       required: false
       default: 1
       selector:

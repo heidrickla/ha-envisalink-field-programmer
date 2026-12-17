@@ -593,49 +593,24 @@ async def test_a_dsc_entry_has_no_programming_entities(hass, fake_server):
     await unload_entry(hass, entry)
 
 
-async def test_a_commercial_entry_offers_only_the_timing_form(hass, fake_server):
-    # The commercial dialect drives timing and nothing else, its timing fields
-    # are partition-specific, and the model is not verified against its own
-    # guide -- so the partition picker and the acknowledgment switch are there,
-    # and the zone and function-key entities are not.
+async def test_a_commercial_entry_has_no_programming_entities(hass, fake_server):
+    # The commercial dialect drives none of the guided operations until timing
+    # is confirmed on a panel, so the device page offers no form for them.
     entry = await _setup(hass, fake_server, panel_model="vista_128bp")
-    # The commercial entry is the code and 8000; the panel reports after it.
-    fake_server.program_mode_entry = "41128000"
-    assert _find(hass, entry, "button", "program_zone") is None
-    assert _find(hass, entry, "button", "program_function_key") is None
-    assert _find(hass, entry, "select", "program_zone_type") is None
-    assert _entity_id(hass, entry, "select", "program_timing_partition")
-    assert _entity_id(hass, entry, "switch", "program_confirm_unverified_model")
-
-    await _select(
-        hass, _entity_id(hass, entry, "select", "program_timing_field"), "field_10"
-    )
-    await _set_number(
-        hass, _entity_id(hass, entry, "number", "program_timing_value"), 4
-    )
-    await _select(
-        hass,
-        _entity_id(hass, entry, "select", "program_timing_partition"),
-        "partition_1",
-    )
-    await _switch(hass, _entity_id(hass, entry, "switch", "program_confirm"), True)
-
-    # Unacknowledged: an unverified model refuses before anything is sent.
-    with pytest.raises(ServiceValidationError) as raised:
-        await _press(hass, _entity_id(hass, entry, "button", "set_system_timing"))
-    assert raised.value.translation_key == "unverified_model"
-    assert _sent(fake_server) == ""
-
-    await _switch(hass, _entity_id(hass, entry, "switch", "program_confirm"), True)
-    await _switch(
-        hass,
-        _entity_id(hass, entry, "switch", "program_confirm_unverified_model"),
-        True,
-    )
-    await _press(hass, _entity_id(hass, entry, "button", "set_system_timing"))
-    await asyncio.sleep(0.05)
-    # Identical to the set_system_timing action for the same values.
-    assert _sent(fake_server) == "41128000*911*1004*99"
+    for domain, suffix in (
+        ("number", "program_zone_number"),
+        ("number", "program_timing_value"),
+        ("select", "program_zone_type"),
+        ("select", "program_timing_field"),
+        ("select", "program_timing_partition"),
+        ("switch", "program_confirm"),
+        ("switch", "program_confirm_unverified_model"),
+        ("button", "program_zone"),
+        ("button", "set_system_timing"),
+        ("button", "program_function_key"),
+        ("sensor", "last_programming_result"),
+    ):
+        assert _find(hass, entry, domain, suffix) is None
     await unload_entry(hass, entry)
 
 

@@ -21,6 +21,11 @@ from custom_components.envisalink_field_programmer.client import (
 )
 from custom_components.envisalink_field_programmer.const import DOMAIN
 from custom_components.envisalink_field_programmer.models import ProgramMode
+from tests.helpers import (
+    DISARMED_READY_FRAME,
+    PARTITION_2_DISARMED_READY_FRAME,
+    PROGRAM_MODE_ENTRY_FRAME,
+)
 
 from .conftest import setup_entry, unload_entry
 
@@ -420,25 +425,8 @@ async def _program_zone_2(hass, entry) -> None:
     )
 
 
-async def _commercial_timing_on_2(hass, entry) -> None:
-    # Commercial timing is per partition: *09 to *12 take the partition first.
-    await hass.services.async_call(
-        DOMAIN,
-        "set_system_timing",
-        {
-            "entry_id": entry.entry_id,
-            "field": "09",
-            "value": 4,
-            "partition": 2,
-            "confirm": True,
-            "confirm_unverified_model": True,
-        },
-        blocking=True,
-    )
-
-
 # Each full sequence carries partition 2 at its prompt: after the zone type in
-# *56, after the key letter in *57, and as the first digit of commercial *09.
+# *56 and after the key letter in *57.
 GUIDED_ON_PARTITION_2 = {
     "program_function_key": (
         "vista_21ip",
@@ -449,11 +437,6 @@ GUIDED_ON_PARTITION_2 = {
         "vista_21ip",
         _program_zone_2,
         "4112800*560*03**03*2*1*0*1*0*00**99",
-    ),
-    "set_system_timing": (
-        "vista_128bp",
-        _commercial_timing_on_2,
-        "41128000*912*0904*99",
     ),
 }
 
@@ -606,6 +589,44 @@ async def test_a_session_closed_for_a_missing_ack_logs_no_error(
     await _until(
         lambda: fake_server.connections == 2 and coordinator.data.system.connected
     )
+    await _disarm(hass, entry)
+    assert _typed(fake_server) == "12341"
+    await unload_entry(hass, entry)
+
+
+async def _push_frame(fake_server, frame: str) -> None:
+    await fake_server.push(frame[1:3], frame[4:-1])
+
+
+async def test_only_the_partition_that_showed_the_entry_prompt_closes_program_mode(
+    hass, fake_server
+):
+    # Program Mode governs the whole panel, but the disarmed display that
+    # ends it on the keypad display comes from the partition that entered it.
+    # Partition 2 staying disarmed while partition 1 shows the prompt must not
+    # read as the exit, or arm, disarm and bypass would be typed into Program
+    # Mode.
+    entry = await _setup(hass, fake_server, num_partitions=2)
+    coordinator = entry.runtime_data
+    await _push_frame(fake_server, PROGRAM_MODE_ENTRY_FRAME)
+    await _until(lambda: coordinator.data.system.program_mode is ProgramMode.OPEN)
+    assert _issue(hass, entry) is not None
+    await _push_frame(fake_server, PARTITION_2_DISARMED_READY_FRAME)
+    await _until(
+        lambda: (
+            coordinator.last_event is not None
+            and coordinator.last_event.fields.get("partition") == "02"
+        )
+    )
+    assert coordinator.data.system.program_mode is ProgramMode.OPEN
+    assert _issue(hass, entry) is not None
+    with pytest.raises(ServiceValidationError) as raised:
+        await _disarm(hass, entry)
+    assert raised.value.translation_key == "program_mode_not_closed"
+    assert _typed(fake_server) == ""
+    await _push_frame(fake_server, DISARMED_READY_FRAME)
+    await _until(lambda: coordinator.data.system.program_mode is ProgramMode.CLOSED)
+    assert _issue(hass, entry) is None
     await _disarm(hass, entry)
     assert _typed(fake_server) == "12341"
     await unload_entry(hass, entry)
