@@ -51,6 +51,7 @@ from ..field_programming import (
     LIFE_SAFETY_ZONE_TYPE_CODES,
     SYSTEM_TIMING_DESCRIPTIONS,
     SYSTEM_TIMING_LABELS,
+    TIMING_PROMPTS,
     VISTA_10P_ZONES,
     VISTA_15P_ZONES,
     VISTA_20P_21IP_ZONES,
@@ -60,7 +61,9 @@ from ..field_programming import (
     build_program_mode_entry,
     build_program_mode_wrapper,
     build_system_timing_keystrokes,
+    system_timing_stops,
 )
+from ..keypad_prompts import Stop
 from .base import (
     GuidedOp,
     PanelDialect,
@@ -104,7 +107,8 @@ class VistaDialect:
     )
     guided_field_programming_note = (
         "Residential VISTA *56 zone programming, *34/*35/*36 timing, and *57 "
-        "function keys are all wired into the guided flow."
+        "function keys are all wired into the guided flow. Auto-stay arm (*84) "
+        "is not: its keypad prompt has not been captured on a panel."
     )
 
     def zone_types(self) -> dict[int, ZoneTypeDef]:
@@ -128,16 +132,22 @@ class VistaDialect:
                 key=f.value,
                 label=SYSTEM_TIMING_LABELS[f],
                 description=SYSTEM_TIMING_DESCRIPTIONS.get(f, ""),
-                partition_specific=False,  # residential timing is system-wide
+                partition_specific=False,  # partition 1's entry is written
             )
+            # Only fields with a captured prompt are driven, so not *84.
             for f in SystemTimingField
+            if f in TIMING_PROMPTS
         }
 
     def build_timing_keystrokes(
         self, field_key: str, value: int, partition: int
     ) -> str:
-        # Residential timing is system-wide; partition is ignored.
+        # Partition 1's entry is written; partition is ignored.
         return build_system_timing_keystrokes(SystemTimingField(field_key), value)
+
+    def timing_stops(self, field_key: str, value: int, partition: int) -> list[Stop]:
+        # Partition 1's entry is written; partition is ignored.
+        return system_timing_stops(SystemTimingField(field_key), value)
 
 
 VISTA_DIALECT: PanelDialect = VistaDialect()
@@ -276,6 +286,9 @@ class CommercialVistaDialect:
 
     def timing_fields(self) -> dict[str, TimingFieldDef]:
         return _COMMERCIAL_TIMING_FIELDS
+
+    def timing_stops(self, field_key: str, value: int, partition: int) -> list[Stop]:
+        raise NotImplementedError("commercial VISTA guided timing is not driven")
 
     def build_timing_keystrokes(
         self, field_key: str, value: int, partition: int

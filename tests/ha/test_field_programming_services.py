@@ -98,11 +98,12 @@ async def test_program_zone_sends_expected_keystrokes(hass, fake_server):
     full_sent = "".join(
         d.split(",", 1)[1] for d in keystroke_frames
     )  # strip partition prefix
-    # 4112800 (enter Program Mode) + *56 zone menu: confirm=no, zone 03,
-    # accept summary, type=03 (Perimeter), partition=1, report=on,
-    # hardwire=EOL(default), response=350ms(default), alpha=no, exit zone
-    # menu, then *99 (exit Program Mode).
-    assert full_sent == "4112800*560*03**03*1*1*0*1*0*00**99"
+    # 4112800 (enter Program Mode), * for Field?, 56, SET TO CONFIRM 0 alone,
+    # zone 03 and *, * at the summary, type 03 (Perimeter), partition 1,
+    # report on (01), hardwire EOL (default), response 350 ms (default), each
+    # with *, * at the summary shown again, PROGRAM ALPHA 0 alone, 00 to quit,
+    # * for Field?, then *99 (exit Program Mode).
+    assert full_sent == "4112800*56003**03*1*01*0*1**000**99"
     await _unload(hass, entry)
 
 
@@ -198,10 +199,11 @@ async def test_a_doubled_zone_is_programmed_without_wiring_prompts(hass, fake_se
         panel_model="vista_21ip",
         options={"installer_code": "4112", "zone_doubling": "on"},
     )
+    fake_server.menu.doubled_zones = range(10, 17)
     await _program_zone(hass, entry, 12)
-    # Zone type, partition and report code, then PROGRAM ALPHA: the panel
+    # Zone type, partition and report code, then the summary again: the panel
     # skips wiring, response time and input type for a doubled zone.
-    assert _sent(fake_server) == "4112800*560*12**03*1*1*0*00**99"
+    assert _sent(fake_server) == "4112800*56012**03*1*01**000**99"
 
     with pytest.raises(ServiceValidationError) as raised:
         await _program_zone(hass, entry, 9, zone_connection="wired_expander")
@@ -223,7 +225,7 @@ async def test_an_expansion_zone_is_sent_only_with_its_connection_stated(
     assert _sent(fake_server) == ""
 
     await _program_zone(hass, entry, 20, zone_connection="wired_expander")
-    assert _sent(fake_server) == "4112800*560*20**03*1*1*2*0*00**99"
+    assert _sent(fake_server) == "4112800*56020**03*1*01*2**000**99"
     await _unload(hass, entry)
 
 
@@ -247,8 +249,11 @@ async def test_zone_doubling_wiring_needs_doubling_stated_on(hass, fake_server):
 
 async def test_a_vista_15p_zone_has_no_partition_prompt(hass, fake_server):
     entry = await _setup_entry(hass, fake_server, panel_model="vista_15p")
+    fake_server.menu.partition_prompt = False
+    fake_server.menu.board_zones = range(1, 7)
+    fake_server.menu.hardwire_zones = range(2, 7)
     await _program_zone(hass, entry, 3)
-    assert _sent(fake_server) == "4112800*560*03**03*1*0*1*0*00**99"
+    assert _sent(fake_server) == "4112800*56003**03*01*0*1**000**99"
     with pytest.raises(ServiceValidationError) as raised:
         await _program_zone(hass, entry, 7)
     assert raised.value.translation_key == "zone_not_on_panel"
@@ -258,8 +263,11 @@ async def test_a_vista_15p_zone_has_no_partition_prompt(hass, fake_server):
 
 async def test_a_vista_10p_zone_1_gets_its_wiring_prompt(hass, fake_server):
     entry = await _setup_entry(hass, fake_server, panel_model="vista_10p")
+    fake_server.menu.partition_prompt = False
+    fake_server.menu.board_zones = range(1, 7)
+    fake_server.menu.hardwire_zones = range(1, 7)
     await _program_zone(hass, entry, 1)
-    assert _sent(fake_server) == "4112800*560*01**03*1*0*1*0*00**99"
+    assert _sent(fake_server) == "4112800*56001**03*01*0*1**000**99"
     await _unload(hass, entry)
 
 

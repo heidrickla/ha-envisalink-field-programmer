@@ -84,6 +84,14 @@ def no_probe_settle():
         yield
 
 
+@pytest.fixture(autouse=True)
+def short_prompt_timeout():
+    """The fake panel shows each prompt at once; a test that stops a walk on
+    silence should not wait the real 10 seconds for it."""
+    with patch(f"{SOURCE_MODULE}.field_programming_services.GUIDED_PROMPT_TIMEOUT", 1):
+        yield
+
+
 @pytest.fixture
 async def fake_server():
     """A fake Envisalink speaking the real TPI protocol on a loopback port."""

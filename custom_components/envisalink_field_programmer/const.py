@@ -191,6 +191,10 @@ INSTALLERS_MODE_EXIT_CID_EVENT: Final = 628
 # Program Mode prompt means something else in normal mode, so without the 627
 # nothing more is sent.
 PROGRAM_MODE_REPORT_TIMEOUT: Final = 10
+# How long a guided zone or timing write waits, after the keys of one prompt,
+# for the keypad to show the next. A VISTA-21iP behind an EVL-4 showed each
+# within about a second on 2026-12-17; silence for this long stops the write.
+GUIDED_PROMPT_TIMEOUT: Final = 10
 # How long a keypad use that needs a partition's arm state waits for the
 # panel's report after asking for it, before it refuses and says what is missing.
 PARTITION_REPORT_TIMEOUT: Final = 5

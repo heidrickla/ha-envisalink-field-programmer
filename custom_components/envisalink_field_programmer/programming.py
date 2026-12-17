@@ -7,8 +7,8 @@ e.g. "4112800" with the factory-default code; see the ADEMCO
 VISTA-21iP/VISTA-21iPSIA Programming Guide (K14488PRV3), "PROGRAMMING MODE
 COMMANDS" table. Inside Program Mode essentially everything about the panel
 can be reconfigured, including fire-zone and UL-listing-relevant settings.
-TPI reports keypad LED bits, not display text, so there is no read-back
-channel to tell what state the panel ended up in.
+TPI carries the keypad's icons and display text but nothing of the panel's
+programming, so there is no read-back of what the panel ended up storing.
 
 A Vista panel has no "*8" menu. The EnvisaLink TPI spec's generic
 "installers mode" warning describes the DSC sequence; the trigger this guard

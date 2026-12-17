@@ -1,8 +1,8 @@
 """Tests for the field-programming keystroke translation layer.
 
-Pure logic, no HA/asyncio required. Verifies the keystroke sequences built
-from structured (validated) input match the *56/*57/numbered-field
-conventions documented in the Vista programming guide.
+Pure logic, no HA/asyncio required. Verifies the prompts and keys built from
+structured (validated) input match the *56/*57/numbered-field prompts the
+VISTA-21iP showed on 2026-12-17 and the programming guide documents.
 """
 
 from __future__ import annotations
@@ -12,6 +12,8 @@ import pytest
 from tests import pure
 
 field_programming = pure.load("field_programming")
+keypad_prompts = pure.load("keypad_prompts")
+stop_keys = keypad_prompts.stop_keys
 LIFE_SAFETY_ZONE_TYPE_CODES = field_programming.LIFE_SAFETY_ZONE_TYPE_CODES
 FunctionKeyAction = field_programming.FunctionKeyAction
 FunctionKeyLetter = field_programming.FunctionKeyLetter
@@ -29,7 +31,13 @@ ZoneRefused = field_programming.ZoneRefused
 build_function_key_keystrokes = field_programming.build_function_key_keystrokes
 build_program_mode_wrapper = field_programming.build_program_mode_wrapper
 build_system_timing_keystrokes = field_programming.build_system_timing_keystrokes
-build_zone_program_keystrokes = field_programming.build_zone_program_keystrokes
+system_timing_stops = field_programming.system_timing_stops
+zone_program_stops = field_programming.zone_program_stops
+
+
+def build_zone_program_keystrokes(program, layout, doubling) -> str:
+    """Every key a zone write can type, in prompt order."""
+    return stop_keys(zone_program_stops(program, layout, doubling))
 
 
 def test_zone_program_rejects_invalid_zone_number():
@@ -57,14 +65,15 @@ def test_life_safety_codes_include_fire_and_co():
 
 
 # Zone 3 type 03 (Perimeter) on partition 1 with reporting on reaches the panel
-# as: *56, SET TO CONFIRM 0, zone, accept the summary, zone type, partition,
-# report code. What follows depends on the zone and the model.
+# as: * for Field?, 56, SET TO CONFIRM 0 (no *: it moves on by itself), the
+# zone and *, * at the summary, zone type, partition, report code. What follows
+# depends on the zone and the model.
 def _prefix_21ip(zone: int) -> str:
-    return f"*560*{zone:02d}**03*1*1*"
+    return f"*560{zone:02d}**03*1*01*"
 
 
 def _prefix_no_partition(zone: int) -> str:
-    return f"*560*{zone:02d}**03*1*"
+    return f"*560{zone:02d}**03*01*"
 
 
 def _program(zone: int, **overrides):
@@ -88,7 +97,9 @@ BOARD_1 = "1*"  # RESPONSE TIME only: zone 1 is always end-of-line
 BOARD = "0*1*"  # HARDWIRE TYPE end-of-line, RESPONSE TIME 350 ms
 AUX_WIRED = "2*"  # INPUT TYPE AW
 DOUBLED = ""  # the base zone's wiring and response time apply
-END = "0*00*"  # PROGRAM ALPHA no, then leave the zone menu
+# * at the summary shown again, PROGRAM ALPHA 0 (no *: it moves on by itself),
+# 00 to leave the zone menu (no *: it quits at once), then * for Field?.
+END = "*000*"
 
 # (zone, doubling not stated, doubling off, doubling on) on the 20P/21iP: the
 # tail after the report code, or the refusal's translation key.
@@ -133,7 +144,7 @@ def test_a_doubled_zone_goes_from_report_code_to_program_alpha():
     keys = build_zone_program_keystrokes(
         _program(12, connection=None), VISTA_20P_21IP_ZONES, ZoneDoubling.ON
     )
-    assert keys == "*560*12**03*1*1*0*00*"
+    assert keys == "*56012**03*1*01**000*"
 
 
 def test_a_board_zone_carries_its_wiring_and_response_time():
@@ -146,7 +157,7 @@ def test_a_board_zone_carries_its_wiring_and_response_time():
     keys = build_zone_program_keystrokes(
         program, VISTA_20P_21IP_ZONES, ZoneDoubling.OFF
     )
-    assert keys == "*560*05**09*1*1*4*3*0*00*"
+    assert keys == "*56005**09*1*01*4*3**000*"
 
 
 def test_reporting_off_sends_00():
@@ -154,7 +165,7 @@ def test_reporting_off_sends_00():
     keys = build_zone_program_keystrokes(
         program, VISTA_20P_21IP_ZONES, ZoneDoubling.OFF
     )
-    assert keys == "*560*01**03*1*00*1*0*00*"
+    assert keys == "*56001**03*1*00*1**000*"
 
 
 def test_the_partition_is_sent_where_the_menu_asks_for_it():
@@ -162,7 +173,7 @@ def test_the_partition_is_sent_where_the_menu_asks_for_it():
     keys = build_zone_program_keystrokes(
         program, VISTA_20P_21IP_ZONES, ZoneDoubling.OFF
     )
-    assert keys == "*560*03**03*2*1*0*1*0*00*"
+    assert keys == "*56003**03*2*01*0*1**000*"
 
 
 def test_an_expansion_zone_needs_its_connection_stated():
@@ -311,6 +322,120 @@ def test_build_system_timing_auto_stay_arm_valid_values():
 def test_build_system_timing_auto_stay_arm_rejects_invalid():
     with pytest.raises(ValueError):
         build_system_timing_keystrokes(SystemTimingField.AUTO_STAY_ARM, 9)
+
+
+def _labels(stops) -> list[str]:
+    return [stop.describe() for stop in stops]
+
+
+def test_a_zone_write_answers_each_prompt_the_21ip_showed():
+    # Zone 2 as Lewis walked it on 2026-12-17: the summary shows twice.
+    stops = zone_program_stops(_program(2), VISTA_20P_21IP_ZONES, ZoneDoubling.OFF)
+    assert _labels(stops) == [
+        "Installer Code",
+        "Field?",
+        "Set to Confirm?",
+        "Enter Zn Num.",
+        "Enter Zn Num. 02",
+        "Zn ZT summary for zone 02",
+        "02 Zone Type",
+        "02 Zone Type 03",
+        "02 Partition",
+        "02 Partition 1",
+        "02 Report Code",
+        "02 Report Code 01",
+        "02 Hardwire Type",
+        "02 Hardwire Type 0",
+        "02 Resp Time",
+        "02 Resp Time 1",
+        "Zn ZT summary for zone 02",
+        "Program Alpha?",
+        "Enter Zn Num.",
+        "Enter * or #",
+        "Field?",
+    ]
+    # Only the * that accepts an answer may be skipped.
+    assert [s.describe() for s in stops if s.accepts] == [
+        "Enter Zn Num. 02",
+        "02 Zone Type 03",
+        "02 Partition 1",
+        "02 Report Code 01",
+        "02 Hardwire Type 0",
+        "02 Resp Time 1",
+    ]
+
+
+def test_the_prompts_match_the_captured_displays():
+    display = keypad_prompts.KeypadDisplay
+    fp = field_programming
+    cases = [
+        (fp.INSTALLER_CODE_PROMPT, "Installer Code                20", "20"),
+        (fp.FIELD_PROMPT, "Field?                          ", ""),
+        (fp.FIELD_PROMPT, "Field?                         3", "3"),
+        (fp.SET_TO_CONFIRM_PROMPT, "Set to Confirm? 0=No,1=Yes     0", "0"),
+        (fp.ENTER_ZONE_PROMPT, "Enter Zn Num.   (00=Quit)     02", "02"),
+        (fp.ENTER_STAR_OR_HASH_PROMPT, "Enter * or #                    ", ""),
+        (fp.zone_summary_prompt(2), "Zn ZT P RC HW:RT02 01 1 10 ZD:1 ", ""),
+        (fp.zone_summary_prompt(17), "Zn ZT P RC IN:AD17 03 1 10 AW:08", ""),
+        (fp.zone_type_prompt(2), "02 Zone Type    Entry/Exit 1  01", "01"),
+        (fp.zone_partition_prompt(2), "02 Partition                   1", "1"),
+        (fp.report_code_prompt(2), "02 Report Code  1st 01 2nd 00 10", "01"),
+        (fp.hardwire_type_prompt(2), "02 Hardwire TypeZone Doubled   3", "3"),
+        (fp.response_time_prompt(2), "02 Resp Time                   1", "1"),
+        (fp.PROGRAM_ALPHA_PROMPT, "Program Alpha?  0=No,1=Yes     0", "0"),
+        (
+            fp.TIMING_PROMPTS[SystemTimingField.ENTRY_DELAY_1],
+            "Entry 1 Dly 1 2               06",
+            "06",
+        ),
+        (
+            fp.TIMING_PROMPTS[SystemTimingField.ENTRY_DELAY_1],
+            "Entry 1 Dly 1 2                 ",
+            "",
+        ),
+        (
+            fp.TIMING_PROMPTS[SystemTimingField.EXIT_DELAY],
+            "Exit Delay 1 2                34",
+            "34",
+        ),
+    ]
+    for prompt, alpha, value in cases:
+        assert prompt.shown(display("00", alpha)) == value, alpha
+    # A summary for another zone, or another zone's prompt, is not this one.
+    assert (
+        fp.zone_summary_prompt(2).shown(
+            display("01", "Zn ZT P RC HW:RT01 07 1 10 EL:1 ")
+        )
+        is None
+    )
+    assert (
+        fp.zone_type_prompt(3).shown(display("01", "02 Zone Type    Entry/Exit 1  01"))
+        is None
+    )
+    assert fp.FIELD_PROMPT.shown(display("00", "CUSTOM? 00")) is None
+
+
+def test_a_delay_write_sets_partition_1_and_leaves_partition_2():
+    stops = system_timing_stops(SystemTimingField.ENTRY_DELAY_1, 60)
+    assert stop_keys(stops) == "*3560*"
+    assert _labels(stops) == [
+        "Installer Code",
+        "Field?",
+        "Entry 1 Dly 1 2",
+        "Entry 1 Dly 1 2 06",
+        "Entry 1 Dly 1 2 00",
+        "Field?",
+    ]
+    assert stop_keys(stops) == build_system_timing_keystrokes(
+        SystemTimingField.ENTRY_DELAY_1, 60
+    )
+
+
+def test_auto_stay_arm_is_not_driven():
+    with pytest.raises(ValueError, match="not driven"):
+        system_timing_stops(SystemTimingField.AUTO_STAY_ARM, 1)
+    with pytest.raises(ValueError):
+        system_timing_stops(SystemTimingField.EXIT_DELAY, 200)
 
 
 def test_build_function_key_keystrokes():

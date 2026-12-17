@@ -19,7 +19,7 @@ After five failed reconnects, about two and a half minutes, a repair issue appea
 | Behaviour | Detail |
 |---|---|
 | One TPI client | The Envisalink serves one client at a time. See [above](configuration.md#the-envisalink-only-accepts-one-tpi-client-at-a-time). |
-| No read-back | Nothing about the panel's programming can be read over TPI. Past the Program Mode Entry report every field-programming action is blind and must be checked at the keypad. |
+| No read-back | Nothing about the panel's programming can be read over TPI. The zone and timing writes type each answer only after the keypad display shows its prompt, which shows where in the menu the panel is but not what it stored; the function key write is typed in one go. Check the result at the keypad. |
 | No entry-delay state | Exit delay is detected from the keypad's display text. Entry delay, "pending", is not represented, matching the reference `pyenvisalink` implementation. |
 | Zone state lags up to 30 seconds | That is the zone timer dump cadence. Partition state is immediate. |
 | Bypass state is optimistic | The panel does not say which zone was bypassed, so the switch assumes success and clears with the partition's bypass flag. |

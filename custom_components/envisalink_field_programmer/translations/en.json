@@ -251,10 +251,9 @@
           "field_10": "Exit delay 1",
           "field_11": "Entry delay 2",
           "field_12": "Exit delay 2",
-          "field_34": "Exit delay",
-          "field_35": "Entry delay 1 (primary door)",
-          "field_36": "Entry delay 2 (secondary door)",
-          "field_84": "Auto-stay arm"
+          "field_34": "Exit delay, partition 1",
+          "field_35": "Entry delay 1 (primary door), partition 1",
+          "field_36": "Entry delay 2 (secondary door), partition 1"
         }
       },
       "timing_partition": {
@@ -447,6 +446,12 @@
     },
     "program_mode_opened": {
       "message": "The keys stopped part-way: the panel reported Program Mode open while they were being typed, so the rest was not sent. Check the keypad, leave any field number showing with *99, then confirm it under Settings, Repairs."
+    },
+    "guided_prompt_mismatch": {
+      "message": "Stopped part-way and typed nothing more: the keypad showed \"{seen}\" where the panel should have shown {expected}. Program Mode is still open. Finish at the keypad: get back to the Field? prompt (in the zone menu, 00 at Enter Zn Num. and then *), press *99, then confirm it under Settings, Repairs."
+    },
+    "guided_prompt_timeout": {
+      "message": "Stopped part-way and typed nothing more: the panel did not show {expected} within {seconds} seconds (the keypad last showed \"{seen}\"). Program Mode is still open. Finish at the keypad: get back to the Field? prompt (in the zone menu, 00 at Enter Zn Num. and then *), press *99, then confirm it under Settings, Repairs."
     },
     "program_mode_exit_not_confirmed": {
       "message": "Every key was sent, but the panel did not report leaving Program Mode within {seconds} seconds of *99. Check the keypad, leave any field number showing with *99, then confirm it under Settings, Repairs."

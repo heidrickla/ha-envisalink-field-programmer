@@ -52,8 +52,10 @@ program_zone:
     options, and confirm must be true. Writes board zones, doubled zones and
     zones on a wired zone expander; wireless zones and buttons are
     programmed at the keypad. On a VISTA-21iP or 20P, zones 9-16 need Zone
-    doubling stated in the options. This cannot read back a zone's current
-    programming first -- check it at the physical keypad (in Program Mode,
+    doubling stated in the options. Each answer is typed only after the
+    keypad shows its prompt; any other display stops the write with nothing
+    more typed and Program Mode left for you to finish at the keypad. This
+    cannot read back a zone's current programming first -- check it at the physical keypad (in Program Mode,
     *58 then the zone number shows it; # backs out without saving).
   fields:
     entry_id:
@@ -167,9 +169,13 @@ set_system_timing:
   description: >-
     Guided edit of a single timing data field. Valid field numbers and value
     encodings depend on the panel model: residential VISTA uses 34 (exit
-    delay), 35/36 (entry delay 1/2) in seconds and 84 (auto-stay 0-3). Only
-    the residential VISTA models drive it; the commercial VISTA and DSC models
-    refuse it. Always opens Program Mode, so an installer code must be configured and confirm must be true.
+    delay) and 35/36 (entry delay 1/2) in seconds. It writes partition 1's
+    entry only and leaves partition 2's as it is. Each key is typed only after
+    the keypad shows the prompt it answers. Auto-stay arm (84) is not driven,
+    since its prompt has not been captured on a panel. Only the residential
+    VISTA models drive it; the commercial VISTA and DSC models refuse it.
+    Always opens Program Mode, so an installer code must be configured and
+    confirm must be true.
   fields:
     entry_id:
       name: Config entry
@@ -181,16 +187,17 @@ set_system_timing:
     field:
       name: Field
       description: >-
-        Timing field id for this panel. Residential VISTA: 34/35/36/84. An
-        invalid id for the selected model is refused.
+        Timing field id for this panel. Residential VISTA: 34/35/36, partition
+        1's entry. An invalid id for the selected model is refused.
       required: true
       selector:
         text:
     value:
       name: Value
       description: >-
-        New value. Residential exit/entry delays (34/35/36): seconds (0-96)
-        or the field's extended-time codes; auto-stay (84): 0-3.
+        New value for partition 1. Residential exit/entry delays (34/35/36):
+        seconds (0-96) or the field's extended-time codes. Partition 2's entry
+        is left as it is.
       required: true
       selector:
         number:
@@ -202,7 +209,8 @@ set_system_timing:
       description: >-
         Partition to program (1-8), no higher than the panel model's partition
         count. Reserved for partition-specific timing; every driven panel
-        ignores it. The keys themselves go to partition 1's keypad.
+        ignores it and writes partition 1's entry. The keys themselves go to
+        partition 1's keypad.
       required: false
       default: 1
       selector:

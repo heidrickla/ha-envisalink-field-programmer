@@ -4,10 +4,10 @@
 
 New to programming a VISTA panel? [PROGRAMMING.md](../PROGRAMMING.md) explains the terms, what to prepare, which zone type fits which device, each change step by step on the device page, how to check it at the keypad, and how to get out of trouble.
 
-Three guided operations, each translating validated, structured input into the exact keystroke sequence Vista expects (see `custom_components/envisalink_field_programmer/field_programming.py`, built from the ADEMCO VISTA-21iP/VISTA-21iPSIA Programming Guide, K14488PRV3):
+Three guided operations, each translating validated, structured input into the keystrokes Vista expects (see `custom_components/envisalink_field_programmer/field_programming.py`, built from the ADEMCO VISTA-21iP/VISTA-21iPSIA Programming Guide, K14488PRV3, and the prompts a VISTA-21iP showed on 2026-12-17):
 
 - `envisalink_field_programmer.program_zone`: zone type (offered as plain-language options like "Perimeter (instant)" or "Fire (smoke/heat detector)", not raw Vista field numbers), partition, reporting and wiring settings for one zone.
-- `envisalink_field_programmer.set_system_timing`: exit delay, entry delay 1/2, and auto-stay-arm.
+- `envisalink_field_programmer.set_system_timing`: exit delay and entry delay 1/2. It writes partition 1's entry and leaves partition 2's as it is. Auto-stay arm (`*84`) is not driven: its keypad prompt has not been captured on a panel.
 - `envisalink_field_programmer.program_function_key`: assign the keypad's A/B/C/D function keys.
 
 This is a curated subset, not the full installer field set. Output and relay programming (`*79`/`*80`/`*81`), alpha descriptors (`*82`) and the installer-only configurable zone types (90 and 91) are out of scope.
@@ -17,6 +17,30 @@ Each operation has two front ends onto the same code: the entities and buttons o
 Every one of these always opens the panel's installer Program Mode (typing the installer code followed by `800`), which is why they require an installer code configured and an explicit confirmation -- the Confirm programming switch on the device, or `confirm: true` in the action; see [Safety](#safety-read-this).
 
 After `800` each one waits up to 10 seconds for the panel to report Program Mode Entry and sends nothing more without it. The report is Contact ID event 627, which the Envisalink forwards as a `%03` frame, or the keypad's Program Mode entry prompt (`Installer Code` with field `20`), which is all a VISTA-21iP behind an EVL-4 sends. Every key is checked at the moment it is written, not when the keypad is taken, so a report that lands while a key waits for its turn is seen before that key goes out. The entry needs Program Mode closed before its first key, each entry key needs every tracked partition disarmed and nothing changed since the first key, and each key after the entry needs the open state the panel reported for that entry, on the same connection, with nothing changed since. After `*99` the operation waits for the panel to report leaving it: Contact ID 628, or the disarmed normal-mode display once Program Mode was reported open. Every guided operation types on the keypad of partition 1, which every entry tracks: Program Mode governs the whole panel, and the partition being programmed is an answer at the `*56` or `*57` PARTITION prompt, not the keypad the keys go to. That answer is bounded by the panel model, as on the device page: 1 to 3 for zones and function keys, capped by the model's partition count. It holds the keypad from the entry to `*99`, so an arm, disarm, bypass or `send_keystrokes` call waits for it.
+
+### Each answer waits for its prompt
+
+`program_zone` and `set_system_timing` type one prompt's keys at a time. After each, they wait up to 10 seconds for the keypad display of the partition in Program Mode to show the next prompt, and type nothing until it does. Only the prompts whose value the write sets get digits; a summary screen gets a bare `*`. A value prompt gets its digits, then `*` once it shows them; if the panel moves to the next prompt by itself, no `*` follows. Displays of the prompt just answered (a refresh, a blinking cursor, a digit going in) are passed over; any other display, or silence for 10 seconds, stops the write with nothing more typed. Program Mode is then still open, so it goes into doubt with a repair issue, and the error names the prompt expected and what the keypad showed. Finish at the keypad: get back to the `Field?` prompt (in the zone menu, `00` at `Enter Zn Num.` and then `*`), press `*99`, then confirm the repair. The write never tries to recover by typing more keys.
+
+The prompts, from a VISTA-21iP behind an EVL-4 on 2026-12-17 (Lewis's walk at the keypad, and a run that typed each key over the TPI and read the display after it):
+
+| Prompt | Typed there | Next |
+|---|---|---|
+| `Installer Code` (field 20) | `*` | `Field?` |
+| `Field?` | `56` | `Set to Confirm? 0=No,1=Yes` |
+| `Set to Confirm?` | `0` alone; a `*` after it would take the zone number the panel fills in | `Enter Zn Num.` |
+| `Enter Zn Num.` | the zone, two digits, then `*` | the summary, `Zn ZT P RC HW:RT` over the zone's values; one for any other zone stops the write |
+| summary | `*` | `NN Zone Type` |
+| `NN Zone Type`, `NN Partition`, `NN Report Code`, `NN Hardwire Type`, `NN Resp Time` | the value, then `*` | the zone's next prompt, then the summary again |
+| summary, again | `*` | `Program Alpha?` |
+| `Program Alpha?` | `0` alone; `*` after it would open the next zone's summary | `Enter Zn Num.` |
+| `Enter Zn Num.` | `00`, which quits at once | `Enter * or #` |
+| `Enter * or #` | `*` | `Field?` |
+| `Field?` | `34`, `35` or `36` | `Exit Delay 1 2`, `Entry 1 Dly 1 2`, `Entry 2 Dly 1 2` |
+| delay prompt | partition 1's two digits, each shown as it goes in (`6` shows `06`), then `*`, which leaves partition 2's entry as it is | `Field?` |
+| `Field?` | `*99` | the disarmed display |
+
+Report code takes `01` with reporting on and `00` with it off. Hardwire type comes only where the model asks it, Partition only on the 21iP and 20P, and an expansion zone answers `NN Input Type` with `2` (aux wired) in place of hardwire type and response time. The 20P, 15P and 10P are taken to show the same prompt texts, with each model's prompt list from its own guide; only the VISTA-21iP has been run. `program_function_key` (`*57`) still types its keys in one go, as it did when it passed on a panel on 2026-12-13.
 
 The integration owns Program Mode state as CLOSED, OPEN or DOUBT, with an operation id, a doubt generation and a durable record of whether 627 was seen. Its state transition table is in [PROGRAM_MODE_STATE.md](../PROGRAM_MODE_STATE.md). Before an operation types its first key, it saves the doubt to its own storage and waits for that save. A repair issue mirrors an ended doubt; it is not the safety store. A repair flow can settle only the generation and revision it was opened for, while no operation holds the keypad; a repair opened for an older state aborts as stale, and one submitted after the doubt ended or while an operation holds the keypad says so. During an operation the System trouble diagnostic shows installers_mode; an ERROR repair appears if it ends unresolved. A 628 settles it; an armed report settles it only if no 627 was seen since the doubt began and the keypad is idle. A disconnect preserves that 627 history and makes every partition arm state unknown until its next fresh report. A partition reads unknown, and is never taken as disarmed or absent, until a keypad report arrives on the current session. A press that needs one asks for it, waits up to 5 seconds, and otherwise refuses with the partition named and says to try again or raise or lower the partition count with Reconfigure. Guided entry refuses unknown or armed partitions. A doubt raised for keys that never went out (the send failed before any write) is dropped when the operation ends.
 
@@ -28,10 +52,9 @@ Pages are in the ADEMCO VISTA-21iP/VISTA-21iPSIA Programming Guide, K14488PRV3 1
 |---|---|---|
 | `<installer code>800` | Open Program Mode | Page 4, "To enter programming mode", method B |
 | `*99` | Leave Program Mode, re-enterable by code | Page 4, Programming Mode Commands |
-| `*56`, then one entry and `*` per prompt: SET TO CONFIRM, ENTER ZN NUM, summary, ZONE TYPE, PARTITION, REPORT CODE, HARDWIRE TYPE, RESPONSE TIME or INPUT TYPE, PROGRAM ALPHA, `00` to quit | Zone programming | Page 11, "*56 Zone Programming Menu Mode" |
+| `*56`, then one entry per prompt: SET TO CONFIRM, ENTER ZN NUM, summary, ZONE TYPE, PARTITION, REPORT CODE, HARDWIRE TYPE, RESPONSE TIME or INPUT TYPE, the summary again, PROGRAM ALPHA, `00` to quit ([each answer waits for its prompt](#each-answer-waits-for-its-prompt)) | Zone programming | Page 11, "*56 Zone Programming Menu Mode" |
 | Zone type codes | ZONE TYPE | Page 21, "Zone Type Definitions" |
-| `*34`, `*35`, `*36` and the value | Exit delay, entry delay 1, entry delay 2 | Page 5, Data Field Programming Form |
-| `*84` and the value | Auto stay arm | Page 7, Data Field Programming Form |
+| `*34`, `*35`, `*36`, partition 1's value and `*` | Exit delay, entry delay 1, entry delay 2, partition 1's entry | Page 5, Data Field Programming Form |
 | `*57` | Function key menu | Page 4 ("Unlabeled keypad keys (known as ABCD keys)") and page 12 |
 | `A` to `D`, then `*` | PRESS KEY TO PGM: the function key itself, one of the four keys beside the digit keys | Page 12, "*57 Function Key Programming" |
 | `1` to `3`, then `*` | PARTITION | Page 12 |
@@ -45,7 +68,7 @@ The Envisalink carries each key as one `^03` keypress frame. Over that link a ba
 Opening Vista's installer Program Mode gives access to every data field on the panel, including fire-zone and UL-listing-relevant settings, and once inside, most functions (including disarm) are unavailable until you exit. At worst that means a physical power cycle to get out. Two important specifics:
 
 - Program Mode opens via `<installer code>800`, for example `4112800` with the factory-default code. A Vista panel has no `*8` menu; that sequence is the DSC one, and the Envisalink TPI spec's generic installer-mode warning describes it. See `programming.py`'s module docstring.
-- The TPI protocol cannot read back what is on the keypad display. Every field-programming operation here is blind: if a keystroke sequence has a bug, or the panel is in an unexpected state, there is no channel to detect it before it is too late. The device page shows you the field values you are about to send, and the result sensor shows what the module said about them. Nothing can show you what the panel did in response. The one step the panel does report is opening Program Mode (Contact ID 627), and every guided operation waits for it.
+- The TPI protocol cannot read back the panel's programming. What it does carry is the keypad display, and the zone and timing writes type each answer only after the display shows its prompt and stop at anything else. That checks where in the menu the panel is, not what it stored: a prompt whose value does not change shows the same display before and after its digits. The function key write is still typed in one go. Every guided operation waits for the panel to report opening Program Mode (Contact ID 627 or the entry prompt). Check the result at the keypad.
 
 Given that, this integration:
 
@@ -118,7 +141,7 @@ These behaviours are built from the TPI protocol reference and the programming g
 | Zone open/closed from `%FF` | Decode logic matching the reference `pyenvisalink` implementation. | Reading a zone that is genuinely open and one that is closed. |
 | Exit-delay detection | A substring check for "You may exit now" or "May Exit Now" against the keypad's free-text display. Fuller alpha-text parsing is not attempted (see `state_machine.py`), so entry-delay state is not represented, as in the reference implementation. | Watching an exit delay run on the panel. |
 | The Program Mode reports | The TPI reference's `%03` realtime Contact ID events, 627 Program Mode Entry and 628 Program Mode Exit, and the `%00` keypad display: the `Installer Code` prompt with field `20` and the disarmed display, captured from an EVL-4 and VISTA-21iP on 2026-12-13. | A guided operation that completes. Without an entry report it stops after `800`; without an exit report it reports the exit unconfirmed. |
-| The field-programming keystroke sequences | The programming guide's documented prompt flow: `*56` zone prompt order, the `*57` function key prompts, numbered data field entry ([sources](#where-each-keystroke-comes-from)). | Programming a non-critical zone and reading the result at the keypad. |
+| The field-programming keystroke sequences | The programming guide's documented prompt flow: `*56` zone prompt order, the `*57` function key prompts, numbered data field entry ([sources](#where-each-keystroke-comes-from)), and the `*56` and `*35` prompts a VISTA-21iP showed on 2026-12-17. | Programming a non-critical zone and reading the result at the keypad. The prompt-driven zone and timing writes have not yet been run end to end on a panel. |
 
 Test any field-programming change on a non-critical zone first and verify it at the physical keypad ([PROGRAMMING.md](../PROGRAMMING.md#check-the-result-at-the-keypad)) before trusting it on a fire or security zone.
 

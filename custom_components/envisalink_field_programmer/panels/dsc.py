@@ -42,6 +42,7 @@ keystroke source.
 from __future__ import annotations
 
 import re
+from typing import TYPE_CHECKING
 
 from .base import (
     GuidedOp,
@@ -51,6 +52,9 @@ from .base import (
     Verification,
     ZoneTypeDef,
 )
+
+if TYPE_CHECKING:
+    from ..keypad_prompts import Stop
 
 DSC_PROGRAM_MODE_PREFIX = "*8"
 DSC_EXIT_PROGRAM_MODE = "##"
@@ -154,6 +158,9 @@ class DscPowerSeriesDialect:
             "DSC guided timing is not driven (no DSC transport yet); use "
             "build_dsc_partition_timing() directly for the keystroke string."
         )
+
+    def timing_stops(self, field_key: str, value: int, partition: int) -> list[Stop]:
+        raise NotImplementedError("DSC guided timing is not driven")
 
     def program_mode_entry(self, installer_code: str) -> str:
         """``*8`` + code opens DSC installer programming."""

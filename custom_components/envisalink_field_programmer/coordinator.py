@@ -19,7 +19,7 @@ import contextlib
 import logging
 import re
 import time
-from collections.abc import AsyncIterator, Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Iterator, Sequence
 from dataclasses import replace
 from typing import override
 from uuid import uuid4
@@ -55,6 +55,7 @@ from .const import (
     ZONE_TIMER_DUMP_INTERVAL,
 )
 from .field_programming import ProgrammingForm, ProgrammingResult
+from .keypad_prompts import KeypadDisplay
 from .models import KeypadUse, ProgramMode, VistaState
 from .panels import PanelFamily, get_dialect, get_model
 from .program_mode_state import (
@@ -163,6 +164,24 @@ class HeldKeypad:
         self._coordinator._bind_open_program_mode(self)
 
 
+class ProgramModeDisplays:
+    """The keypad displays of the Program Mode partition, in arrival order."""
+
+    def __init__(self) -> None:
+        self._queue: asyncio.Queue[KeypadDisplay] = asyncio.Queue()
+
+    def put(self, display: KeypadDisplay) -> None:
+        self._queue.put_nowait(display)
+
+    async def next(self, seconds: float) -> KeypadDisplay | None:
+        """The next display, or None if none comes within ``seconds``."""
+        try:
+            async with asyncio.timeout(seconds):
+                return await self._queue.get()
+        except TimeoutError:
+            return None
+
+
 async def _cancel_and_wait(task: asyncio.Task[None] | None) -> None:
     """Cancel a background task and wait for the cancellation to land.
 
@@ -268,6 +287,8 @@ class VistaConsoleCoordinator(DataUpdateCoordinator[VistaState]):
         # the one that showed the entry prompt, else the one the opening
         # sequence typed on. None leaves the exit to a 628.
         self._program_mode_partition: int | None = None
+        # Guided writes reading that partition's keypad display, prompt by prompt.
+        self._display_watches: list[ProgramModeDisplays] = []
         self.data.system.program_mode = self.program_mode
         self._remove_stop_listener: Callable[[], None] | None = None
 
@@ -489,6 +510,16 @@ class VistaConsoleCoordinator(DataUpdateCoordinator[VistaState]):
     @property
     def program_mode_changes(self) -> int:
         return self._mode.revision
+
+    @contextlib.contextmanager
+    def watch_program_mode_displays(self) -> Iterator[ProgramModeDisplays]:
+        """Collect each keypad display of the Program Mode partition while held."""
+        displays = ProgramModeDisplays()
+        self._display_watches.append(displays)
+        try:
+            yield displays
+        finally:
+            self._display_watches.remove(displays)
 
     async def async_wait_for_program_mode(self, is_open: bool, timeout: float) -> bool:
         """Wait until the stored state says Program Mode is open, or closed."""
@@ -948,6 +979,17 @@ class VistaConsoleCoordinator(DataUpdateCoordinator[VistaState]):
         if event.code == "%00":
             # apply_event made the reported partition fresh.
             self._partition_reported.set()
+            if (
+                self._display_watches
+                and self._program_mode_partition is not None
+                and _keypad_partition(event) == self._program_mode_partition
+            ):
+                display = KeypadDisplay(
+                    str(event.fields["zone_or_beep_field"]),
+                    str(event.fields["alpha"]),
+                )
+                for watch in self._display_watches:
+                    watch.put(display)
         self.async_set_updated_data(self.data)
 
     def _handle_disconnect(self, error: Exception | None) -> None:

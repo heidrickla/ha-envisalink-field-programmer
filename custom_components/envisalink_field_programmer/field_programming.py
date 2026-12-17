@@ -13,8 +13,16 @@ descriptors, and configurable zone types 90/91 are intentionally out of
 scope for now; see the README).
 
 Nothing in this module talks to the panel. It only describes what a field
-means and, given validated values, what keystrokes express that meaning.
-Actually sending anything still goes through programming.py's guard.
+means and, given validated values, the keypad prompts a guided write answers
+and the keys typed at each (see keypad_prompts.py). Actually sending anything
+still goes through programming.py's guard.
+
+The prompt texts and how each prompt takes its answer are the VISTA-21iP's,
+captured behind an EVL-4 on 2026-12-17: Lewis's walk of ``*56`` and ``*35`` at
+the keypad, and a run that typed each key over the TPI and read the display
+after it (``tests/fixtures/vista21ip-*-20261217.log``). The 20P, 15P and 10P
+prompts are taken to read the same, with each model's prompt list from its own
+guide; none of those three has been run on a panel.
 """
 
 from __future__ import annotations
@@ -22,7 +30,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum, StrEnum
 
-from .const import ENTER_ZONE_PROGRAMMING, EXIT_PROGRAM_MODE, PROGRAM_MODE_SUFFIX
+from .const import EXIT_PROGRAM_MODE, PROGRAM_MODE_SUFFIX
+from .keypad_prompts import Prompt, Stop, answer
 
 
 class FieldCategory(StrEnum):
@@ -417,33 +426,118 @@ def _check_hardwire_type(
         raise ZoneRefused(translation_key="hardwire_zone_doubling_off")
 
 
-def build_zone_program_keystrokes(
-    program: ZoneProgram, layout: VistaZoneLayout, zone_doubling: ZoneDoubling
-) -> str:
-    """Translate a ZoneProgram into the *56 menu-mode keystroke sequence.
+# ---------------------------------------------------------------------------
+# The keypad prompts, as the VISTA-21iP shows them
+# ---------------------------------------------------------------------------
+# Each pattern matches the whole 32-character display, trailing spaces
+# removed; its value group is what the prompt shows as the answer.
 
-    Raises ZoneRefused for a zone whose prompts are not known exactly. Does
-    not include entering or exiting Program Mode; see
-    build_program_mode_wrapper(). Every entry in *56 mode is followed by "*".
+INSTALLER_CODE_PROMPT = Prompt("Installer Code", r"Installer Code\s*(?P<value>\S*)")
+FIELD_PROMPT = Prompt("Field?", r"Field\?\s*(?P<value>\S*)")
+SET_TO_CONFIRM_PROMPT = Prompt(
+    "Set to Confirm?", r"Set to Confirm\? 0=No,1=Yes\s*(?P<value>\S*)"
+)
+ENTER_ZONE_PROMPT = Prompt(
+    "Enter Zn Num.", r"Enter Zn Num\.\s+\(00=Quit\)\s*(?P<value>\S*)"
+)
+ENTER_STAR_OR_HASH_PROMPT = Prompt("Enter * or #", r"Enter \* or #")
+PROGRAM_ALPHA_PROMPT = Prompt(
+    "Program Alpha?", r"Program Alpha\?\s+0=No,1=Yes\s*(?P<value>\S*)"
+)
+
+
+def zone_summary_prompt(zone: int) -> Prompt:
+    """The summary screen for ``zone``: a header line, then the zone's number.
+
+    "Zn ZT P RC HW:RT" over "02 01 1 10 ZD:1" for zone 2. A summary for any
+    other zone is not this prompt, which is what catches a zone number the
+    panel did not take.
+    """
+    return Prompt(f"Zn ZT summary for zone {zone:02d}", rf"Zn ZT.{{11}}{zone:02d}\b.*")
+
+
+def _zone_prompt(zone: int, label: str, value: str) -> Prompt:
+    return Prompt(f"{zone:02d} {label}", rf"{zone:02d} {label}{value}")
+
+
+def zone_type_prompt(zone: int) -> Prompt:
+    # "02 Zone Type    Entry/Exit 1  01": the type's name, then its code.
+    return _zone_prompt(zone, "Zone Type", r"\s.*?(?P<value>\d+)")
+
+
+def zone_partition_prompt(zone: int) -> Prompt:
+    return _zone_prompt(zone, "Partition", r"\s+(?P<value>\S+)")
+
+
+def report_code_prompt(zone: int) -> Prompt:
+    # "02 Report Code  1st 01 2nd 00 10": the answer is the first digit's entry.
+    return _zone_prompt(zone, "Report Code", r"\s+1st (?P<value>\S+) .*")
+
+
+def hardwire_type_prompt(zone: int) -> Prompt:
+    # "02 Hardwire TypeZone Doubled   3": the type's name, then its code.
+    return _zone_prompt(zone, "Hardwire Type", r".*?(?P<value>\d+)")
+
+
+def response_time_prompt(zone: int) -> Prompt:
+    return _zone_prompt(zone, "Resp Time", r"\s+(?P<value>\S+)")
+
+
+def input_type_prompt(zone: int) -> Prompt:
+    # Not captured: no expansion zone has been programmed through *56 yet.
+    return _zone_prompt(zone, "Input Type", r".*?(?P<value>\S+)")
+
+
+# A Program Mode walk begins at the entry prompt, and "*" there shows Field?.
+_TO_FIELD: tuple[Stop, ...] = (Stop(INSTALLER_CODE_PROMPT, "*"),)
+
+
+def zone_program_stops(
+    program: ZoneProgram, layout: VistaZoneLayout, zone_doubling: ZoneDoubling
+) -> list[Stop]:
+    """The *56 prompts one zone's write answers, from the entry prompt to Field?.
+
+    Raises ZoneRefused for a zone whose prompts are not known exactly. Entering
+    and leaving Program Mode are not included; see build_program_mode_wrapper().
+    Only the prompts this write sets get digits; the summary screens get a
+    bare ``*``.
     """
     kind = classify_zone(layout, program, zone_doubling)
-    keys = [ENTER_ZONE_PROGRAMMING]
-    keys.append("0*")  # SET TO CONFIRM? -- no (not enrolling a wireless device)
-    keys.append(f"{program.zone_number:02d}*")  # ENTER ZN NUM
-    keys.append("*")  # accept SUMMARY SCREEN
-    keys.append(f"{program.zone_type:02d}*")  # ZONE TYPE
+    zone = program.zone_number
+    summary = zone_summary_prompt(zone)
+    stops = [
+        *_TO_FIELD,
+        Stop(FIELD_PROMPT, "56"),
+        # "0" alone moves on to ENTER ZN NUM; a * after it would take the zone
+        # number the panel fills in.
+        Stop(SET_TO_CONFIRM_PROMPT, "0"),
+        *answer(ENTER_ZONE_PROMPT, f"{zone:02d}"),
+        Stop(summary, "*"),
+        *answer(zone_type_prompt(zone), f"{program.zone_type:02d}"),
+    ]
     if layout.partition_prompt:
-        keys.append(f"{program.partition}*")  # PARTITION
-    keys.append(("1" if program.report_enabled else "00") + "*")  # REPORT CODE
+        stops += answer(zone_partition_prompt(zone), str(program.partition))
+    # Report code takes two digits for its first digit; 00 turns reporting off.
+    report = "01" if program.report_enabled else "00"
+    stops += answer(report_code_prompt(zone), report)
     if kind is ZoneKind.BOARD:
-        if program.zone_number in layout.hardwire_prompt_zones:
-            keys.append(f"{program.hardwire_type.value}*")  # HARDWIRE TYPE
-        keys.append(f"{program.response_time.value}*")  # RESPONSE TIME
+        if zone in layout.hardwire_prompt_zones:
+            stops += answer(hardwire_type_prompt(zone), program.hardwire_type.value)
+        stops += answer(response_time_prompt(zone), program.response_time.value)
     elif kind is ZoneKind.AUX_WIRED:
-        keys.append("2*")  # INPUT TYPE: AW
-    keys.append("0*")  # PROGRAM ALPHA? -- no
-    keys.append("00*")  # exit back to ENTER ZN NUM, then to Data Field mode
-    return "".join(keys)
+        stops += answer(input_type_prompt(zone), "2")  # INPUT TYPE: AW
+    stops += [
+        # The panel shows the summary again after the zone's last prompt.
+        Stop(summary, "*"),
+        # "0" alone (no) returns to ENTER ZN NUM; a * after it would open the
+        # next zone's summary, and 1 would start alpha descriptor editing.
+        Stop(PROGRAM_ALPHA_PROMPT, "0"),
+        # "00" quits at once, without a *.
+        Stop(ENTER_ZONE_PROMPT, "00"),
+        Stop(ENTER_STAR_OR_HASH_PROMPT, "*"),
+        Stop(FIELD_PROMPT),
+    ]
+    return stops
 
 
 class SystemTimingField(StrEnum):
@@ -502,29 +596,69 @@ SYSTEM_TIMING_RANGES: dict[SystemTimingField, tuple[int, int, dict[int, str]]] =
 }
 
 
-def build_system_timing_keystrokes(field: SystemTimingField, value: int) -> str:
-    """Translate a numbered-data-field edit into its keystroke sequence.
+# The delay fields' prompts. Each holds a two-digit entry for partition 1,
+# then one for partition 2; each digit typed shows as a two-digit field ("6"
+# shows 06). Auto-stay arm (*84) has no captured prompt, so it is not driven.
+TIMING_PROMPTS: dict[SystemTimingField, Prompt] = {
+    field: Prompt(label, rf"{label}\s*(?P<value>\S*)")
+    for field, label in (
+        (SystemTimingField.EXIT_DELAY, "Exit Delay 1 2"),
+        (SystemTimingField.ENTRY_DELAY_1, "Entry 1 Dly 1 2"),
+        (SystemTimingField.ENTRY_DELAY_2, "Entry 2 Dly 1 2"),
+    )
+}
 
-    Numbered data fields (as opposed to *56-style menu modes) use the
-    "go to field, enter value, [*] to end entry" pattern documented in the
-    guide's PROGRAMMING MODE COMMANDS table.
-    """
+
+def _timing_digits(field: SystemTimingField, value: int) -> str:
+    """The digits a timing value is entered as; ValueError when out of range."""
     if field == SystemTimingField.AUTO_STAY_ARM:
         if value not in (0, 1, 2, 3):
             raise ValueError("Auto-stay arm must be 0, 1, 2, or 3")
-        return f"*{field.value}{value}"
-
+        return str(value)
     low, high, specials = SYSTEM_TIMING_RANGES[field]
-    if value in specials:
-        digits = f"{value:02d}"
-    elif low <= value <= high:
-        digits = f"{value:02d}"
-    else:
+    if value not in specials and not low <= value <= high:
         allowed = ", ".join(f"{k} ({v})" for k, v in specials.items())
         raise ValueError(
             f"{field.name} must be {low}-{high} seconds, or one of: {allowed}"
         )
+    return f"{value:02d}"
+
+
+def build_system_timing_keystrokes(field: SystemTimingField, value: int) -> str:
+    """The keys of a numbered-data-field edit after the entry prompt, range checked.
+
+    ``*`` shows Field?, then the field number and the value. The delay fields
+    hold partition 1's entry then partition 2's; the ``*`` after partition 1's
+    two digits leaves partition 2's as it is and returns to Field?. These are
+    the keys system_timing_stops() types. Auto-stay arm (*84) is kept as
+    reference: it is not driven.
+    """
+    digits = _timing_digits(field, value)
+    if field == SystemTimingField.AUTO_STAY_ARM:
+        return f"*{field.value}{digits}"
     return f"*{field.value}{digits}*"
+
+
+def system_timing_stops(field: SystemTimingField, value: int) -> list[Stop]:
+    """The prompts a delay field's write answers, from the entry prompt to Field?.
+
+    Writes partition 1's entry only: ``*`` after its two digits leaves
+    partition 2's entry as it is. Raises ValueError for a value out of range
+    or a field with no captured prompt (auto-stay arm, *84).
+    """
+    digits = _timing_digits(field, value)
+    prompt = TIMING_PROMPTS.get(field)
+    if prompt is None:
+        raise ValueError(f"{field.name} is not driven: its prompt is not captured")
+    first, second = digits[0], digits[1]
+    return [
+        *_TO_FIELD,
+        Stop(FIELD_PROMPT, field.value),
+        Stop(prompt, first),
+        Stop(prompt, second, showing=f"0{first}"),
+        Stop(prompt, "*", showing=f"0{second}"),
+        Stop(FIELD_PROMPT),
+    ]
 
 
 class FunctionKeyLetter(StrEnum):

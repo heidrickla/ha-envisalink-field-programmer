@@ -9,9 +9,10 @@ Read [Safety](docs/field-programming.md#safety-read-this) first. The integration
 | Change | Where |
 |---|---|
 | The type, partition, reporting, wiring style and response time of a board zone, a doubled zone or a zone on a wired zone expander | Device page, Program zone (action `program_zone`) |
-| Exit delay, entry delay 1 and 2, auto-stay arm | Device page, Set system timing (action `set_system_timing`) |
+| Partition 1's exit delay, entry delay 1 and 2 | Device page, Set system timing (action `set_system_timing`) |
 | What the keypad's A, B, C and D keys do | Device page, Program function key (action `program_function_key`) |
 | Wireless (5800-series) zones and buttons, enrolling a transmitter | Keypad, `*56` |
+| Partition 2's delays, auto-stay arm | Keypad, `*34` to `*36` and `*84` |
 | Zone names shown on the keypad | Keypad, `*82` |
 | Relays and outputs, user codes, the communicator and phone settings | Keypad, or an installer's downloader software |
 
@@ -114,22 +115,19 @@ The Confirm switches turn themselves off after the press, so each write needs a 
 |---|---|
 | Accepted | The Envisalink acknowledged every keystroke. Check the zone at the keypad; nothing else can confirm what the panel stored. |
 | Refused before sending | Nothing reached the panel. The `detail` attribute names the reason: a confirmation not on, a field not set, no installer code, Zone doubling not stated, a zone that is wireless or does not exist on the model. [TROUBLESHOOTING.md](TROUBLESHOOTING.md#last-programming-result-says-refused-before-sending) lists each one. |
-| Failed while sending | The sequence stopped part-way. Go to the keypad, leave Program Mode with `*99` if it shows programming, and check the zone. When the detail says the panel did not report Program Mode, only the installer code and `800` were typed. |
+| Failed while sending | The sequence stopped part-way. Go to the keypad, leave Program Mode with `*99` if it shows programming, and check the zone. When the detail says the panel did not report Program Mode, only the installer code and `800` were typed. When it names a prompt the panel did not show, nothing was typed after the last prompt it did show: in the zone menu, enter `00` at `Enter Zn Num.` and then `*` to reach `Field?`, press `*99`, then confirm the repair. |
 
 The same change from an automation or script is the `program_zone` action; the [reference](docs/reference.md#envisalink_field_programmerprogram_zone) lists its fields.
 
 ## Change the exit or entry delay
 
-1. Timing field: Exit delay, Entry delay 1 (primary door), Entry delay 2 (secondary door), or Auto-stay arm.
+1. Timing field: Exit delay, Entry delay 1 (primary door) or Entry delay 2 (secondary door). Each sets partition 1's delay and leaves partition 2's as it is. Auto-stay arm (`*84`) is set at the keypad: the integration does not drive it.
 2. Timing value, checked when you press the button:
 
 | Field | Values | Factory default |
 |---|---|---|
 | Exit delay | 0 to 96 seconds, or 97 for 120 seconds | 60 |
 | Entry delay 1, Entry delay 2 | 0 to 96 seconds, or 97, 98, 99 for 120, 180, 240 seconds | 30 |
-| Auto-stay arm | 0 off, 1 partition 1, 2 partition 2, 3 both | 3 |
-
-Auto-stay arm switches an Away arming to Stay when nobody opens an entry door during the exit delay.
 
 3. Turn on Confirm programming and press Set system timing.
 

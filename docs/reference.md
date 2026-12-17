@@ -56,7 +56,7 @@ Bypass or un-bypass a single zone with the standard `*1zz#` keypad sequence. Nev
 
 ### `envisalink_field_programmer.program_zone`
 
-Guided zone programming (the `*56` menu): set one zone's type, partition, reporting and wiring. Always opens Program Mode, so an installer code must be configured and `confirm` must be true. Available on the residential VISTA models; the commercial VISTA and DSC models refuse it (see [Panel model support](#panel-model-support)).
+Guided zone programming (the `*56` menu): set one zone's type, partition, reporting and wiring. Always opens Program Mode, so an installer code must be configured and `confirm` must be true. Available on the residential VISTA models; the commercial VISTA and DSC models refuse it (see [Panel model support](#panel-model-support)). Each answer is typed only after the keypad shows its prompt, and any other display stops the write with nothing more typed and Program Mode left in doubt ([how](field-programming.md#each-answer-waits-for-its-prompt)). Zone 3 as Perimeter on partition 1 with installer code 4112 types `4112800*56003**03*1*01*0*1**000**99`.
 
 The panel asks different questions for different zones, and the keystrokes follow the model's own guide:
 
@@ -84,14 +84,14 @@ Refused before anything is sent: zone 9 with zone doubling On; zones 9 to 16 on 
 
 ### `envisalink_field_programmer.set_system_timing`
 
-Guided edit of a single timing data field. Always opens Program Mode, so an installer code must be configured and `confirm` must be true. Available on the residential VISTA models; the commercial VISTA and DSC models refuse it (see [Panel model support](#panel-model-support)).
+Guided edit of a single timing data field. Always opens Program Mode, so an installer code must be configured and `confirm` must be true. Available on the residential VISTA models; the commercial VISTA and DSC models refuse it (see [Panel model support](#panel-model-support)). It writes partition 1's entry only: after partition 1's two digits it presses `*`, which leaves partition 2's entry as it is. Each key is typed only after the keypad shows the prompt it answers ([how](field-programming.md#each-answer-waits-for-its-prompt)). Entry delay 1 of 60 seconds with installer code 4112 types `4112800*3560**99`.
 
 | Field | Required | Description |
 |---|---|---|
 | `entry_id` | yes | Config entry to program. |
-| `field` | yes | Timing field id for this panel. Residential VISTA: `34` exit delay, `35` entry delay 1, `36` entry delay 2, `84` auto-stay arm. An id the selected model does not have is refused. |
-| `value` | yes | Residential exit and entry delays: seconds, 0 to 96, or the field's extended-time codes; auto-stay arm: 0 to 3. |
-| `partition` | no, default `1` | Partition to program, 1 to 8. Reserved for partition-specific timing; every driven panel ignores it. |
+| `field` | yes | Timing field id for this panel. Residential VISTA: `34` exit delay, `35` entry delay 1, `36` entry delay 2, each partition 1's entry. Auto-stay arm (`84`) is not driven: its keypad prompt has not been captured on a panel. An id the selected model does not have is refused. |
+| `value` | yes | Partition 1's new value. Residential exit and entry delays: seconds, 0 to 96, or the field's extended-time codes. |
+| `partition` | no, default `1` | Partition to program, 1 to 8. Reserved for partition-specific timing; every driven panel ignores it and writes partition 1's entry. |
 | `confirm` | yes | Must be `true`. This always opens Program Mode. |
 | `confirm_unverified_model` | no, default `false` | Must be `true` for any panel model not verified against its own programming guide. |
 

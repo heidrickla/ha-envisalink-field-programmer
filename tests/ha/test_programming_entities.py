@@ -190,7 +190,7 @@ async def test_a_press_by_a_user_who_is_not_an_administrator_is_refused(
     # The confirmation was not spent, so an administrator's press goes ahead.
     await _press(hass, _entity_id(hass, entry, "button", "program_zone"))
     await asyncio.sleep(0.05)
-    assert _sent(fake_server) == "4112800*560*03**03*1*1*0*1*0*00**99"
+    assert _sent(fake_server) == "4112800*56003**03*1*01*0*1**000**99"
     await unload_entry(hass, entry)
 
 
@@ -359,7 +359,7 @@ async def test_the_zone_button_sends_what_the_action_sends(hass, fake_server):
     await asyncio.sleep(0.05)
     # Identical to the program_zone action for the same values: zone 3,
     # Perimeter, partition 1, reporting on, end-of-line, 350 ms.
-    assert _sent(fake_server) == "4112800*560*03**03*1*1*0*1*0*00**99"
+    assert _sent(fake_server) == "4112800*56003**03*1*01*0*1**000**99"
     result = hass.states.get(
         _entity_id(hass, entry, "sensor", "last_programming_result")
     )
@@ -387,7 +387,7 @@ async def test_an_expander_zone_press_spends_the_zone_connection(hass, fake_serv
     await _switch(hass, confirm, True)
     await _press(hass, button)
     await asyncio.sleep(0.05)
-    assert _sent(fake_server) == "4112800*560*20**03*1*1*2*0*00**99"
+    assert _sent(fake_server) == "4112800*56020**03*1*01*2**000**99"
     # The statement was about zone 20 and is spent with the confirmation.
     assert hass.states.get(connection).state == "unknown"
     await unload_entry(hass, entry)
@@ -456,7 +456,7 @@ async def test_a_life_safety_zone_type_needs_its_own_switch(hass, fake_server):
     )
     await _press(hass, _entity_id(hass, entry, "button", "program_zone"))
     await asyncio.sleep(0.05)
-    assert _sent(fake_server) == "4112800*560*05**09*1*1*0*1*0*00**99"
+    assert _sent(fake_server) == "4112800*56005**09*1*01*0*1**000**99"
     # And that confirmation is spent too.
     assert (
         hass.states.get(
@@ -491,10 +491,11 @@ async def test_the_timing_button_sends_what_the_action_sends(hass, fake_server):
 async def test_a_timing_value_the_field_cannot_take_is_refused(hass, fake_server):
     # The number entity's bounds are the widest any field takes; what a
     # particular field accepts is narrower, and the dialect's builder is what
-    # knows. 97-99 are extended-time codes on entry delay but not on auto-stay.
+    # knows. 98 and 99 are extended-time codes on entry delay but not on exit
+    # delay.
     entry = await _setup(hass, fake_server)
     await _select(
-        hass, _entity_id(hass, entry, "select", "program_timing_field"), "field_84"
+        hass, _entity_id(hass, entry, "select", "program_timing_field"), "field_34"
     )
     await _set_number(
         hass, _entity_id(hass, entry, "number", "program_timing_value"), 99

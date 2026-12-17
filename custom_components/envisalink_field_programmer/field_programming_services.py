@@ -19,6 +19,7 @@ keystrokes of their own.
 from __future__ import annotations
 
 import logging
+from collections.abc import Awaitable, Callable, Sequence
 
 import voluptuous as vol
 from homeassistant.core import HomeAssistant, ServiceCall, callback
@@ -29,6 +30,7 @@ from homeassistant.helpers.service import async_register_admin_service
 from .const import (
     CONF_ZONE_DOUBLING,
     DOMAIN,
+    GUIDED_PROMPT_TIMEOUT,
     PROGRAM_MODE_KEYPAD_PARTITION,
     PROGRAM_MODE_REPORT_TIMEOUT,
     SERVICE_PROGRAM_FUNCTION_KEY,
@@ -51,7 +53,14 @@ from .field_programming import (
     ZoneProgram,
     ZoneRefused,
     build_function_key_keystrokes,
-    build_zone_program_keystrokes,
+    zone_program_stops,
+)
+from .keypad_prompts import (
+    KeypadDisplay,
+    PromptNotSeen,
+    Stop,
+    stop_keys,
+    walk_prompts,
 )
 from .models import KeypadUse
 from .panels import GuidedOp, Verification, get_zone_layout
@@ -201,11 +210,18 @@ def _require_verified_or_ack(
 
 async def _send_program_mode_sequence(
     coordinator: VistaConsoleCoordinator,
-    action_keystrokes: str,
+    action: str | Sequence[Stop],
     *,
     op: GuidedOp,
     confirm_unverified: bool,
 ) -> None:
+    """Open Program Mode, do ``action`` and leave with *99.
+
+    ``action`` is either keys typed in one go (the function key menu, passed on
+    a panel 2026-12-13) or the stops of a prompt-driven write.
+    """
+    action_keystrokes = action if isinstance(action, str) else stop_keys(action)
+    stops = None if isinstance(action, str) else action
     _require_guided_support(coordinator, op)
     _require_verified_or_ack(coordinator, confirm_unverified)
     installer_code = _require_installer_code(coordinator)
@@ -228,9 +244,17 @@ async def _send_program_mode_sequence(
             PROGRAM_MODE_KEYPAD_PARTITION, KeypadUse.PROGRAMMING
         ) as keypad:
             keypad.entry_length = len(entry_keys)
-            await _type_in_program_mode(
-                coordinator, keypad, entry_keys, full_sequence[len(entry_keys) :]
-            )
+            rest = full_sequence[len(entry_keys) :]
+            if stops is None:
+                await _type_in_program_mode(coordinator, keypad, entry_keys, rest)
+            else:
+                await _type_in_program_mode(
+                    coordinator,
+                    keypad,
+                    entry_keys,
+                    rest[len(action_keystrokes) :],
+                    stops,
+                )
 
 
 def _require_partition_on_panel(
@@ -259,12 +283,15 @@ async def _type_in_program_mode(
     keypad: HeldKeypad,
     entry_keys: str,
     rest: str,
+    stops: Sequence[Stop] | None = None,
 ) -> None:
     """Type the entry, wait for the panel's 627, type the rest, wait for its 628.
 
-    The coordinator's gate checks each key at its write: the entry against the
-    doubt its first key raised, and the rest against the open state the panel
-    reported for this entry.
+    With ``stops``, the write between the two answers each prompt only once
+    the keypad shows it, and ``rest`` is the exit alone. The coordinator's gate
+    checks each key at its write: the entry against the doubt its first key
+    raised, and the rest against the open state the panel reported for this
+    entry.
     """
     await keypad(entry_keys)
     if not await coordinator.async_wait_for_program_mode(
@@ -276,6 +303,9 @@ async def _type_in_program_mode(
             translation_placeholders={"seconds": str(PROGRAM_MODE_REPORT_TIMEOUT)},
         )
     keypad.program_mode_opened()
+    if stops is not None:
+        with coordinator.watch_program_mode_displays() as displays:
+            await _walk_prompts(stops, keypad, displays.next)
     await keypad(rest)
     if not await coordinator.async_wait_for_program_mode(
         False, PROGRAM_MODE_REPORT_TIMEOUT
@@ -285,6 +315,42 @@ async def _type_in_program_mode(
             translation_key="program_mode_exit_not_confirmed",
             translation_placeholders={"seconds": str(PROGRAM_MODE_REPORT_TIMEOUT)},
         )
+
+
+async def _walk_prompts(
+    stops: Sequence[Stop],
+    keypad: HeldKeypad,
+    next_display: Callable[[float], Awaitable[KeypadDisplay | None]],
+) -> None:
+    """Answer each prompt once the keypad shows it, or stop with nothing more typed.
+
+    A stop leaves Program Mode open with no owner, so the keypad's release
+    puts it in doubt and raises the repair issue.
+    """
+    try:
+        await walk_prompts(stops, keypad, next_display, timeout=GUIDED_PROMPT_TIMEOUT)
+    except PromptNotSeen as err:
+        seen = err.seen.text() if err.seen is not None else ""
+        _LOGGER.warning(
+            "Guided write stopped: expected the %s prompt, the keypad showed %r",
+            err.expected,
+            seen,
+        )
+        if err.timed_out:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="guided_prompt_timeout",
+                translation_placeholders={
+                    "expected": err.expected,
+                    "seen": seen,
+                    "seconds": str(GUIDED_PROMPT_TIMEOUT),
+                },
+            ) from err
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="guided_prompt_mismatch",
+            translation_placeholders={"expected": err.expected, "seen": seen},
+        ) from err
 
 
 def zone_doubling_option(coordinator: VistaConsoleCoordinator) -> ZoneDoubling:
@@ -347,9 +413,7 @@ async def async_program_zone(
         connection=connection,
     )
     try:
-        keystrokes = build_zone_program_keystrokes(
-            program, layout, zone_doubling_option(coordinator)
-        )
+        stops = zone_program_stops(program, layout, zone_doubling_option(coordinator))
     except ZoneRefused as err:
         raise ServiceValidationError(
             translation_domain=DOMAIN,
@@ -358,7 +422,7 @@ async def async_program_zone(
         ) from err
     await _send_program_mode_sequence(
         coordinator,
-        keystrokes,
+        stops,
         op=GuidedOp.ZONE,
         confirm_unverified=confirm_unverified_model,
     )
@@ -391,9 +455,7 @@ async def async_set_system_timing(
     # The value range depends on the field and the dialect, so the schema
     # cannot check it; the builder's ValueError is the user's mistake.
     try:
-        keystrokes = coordinator.dialect.build_timing_keystrokes(
-            field, value, partition
-        )
+        stops = coordinator.dialect.timing_stops(field, value, partition)
     except ValueError as err:
         raise ServiceValidationError(
             translation_domain=DOMAIN,
@@ -402,7 +464,7 @@ async def async_set_system_timing(
         ) from err
     await _send_program_mode_sequence(
         coordinator,
-        keystrokes,
+        stops,
         op=GuidedOp.TIMING,
         confirm_unverified=confirm_unverified_model,
     )
