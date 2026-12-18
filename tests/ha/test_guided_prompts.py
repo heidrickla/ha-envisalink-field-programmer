@@ -9,7 +9,7 @@ with nothing more typed and Program Mode in doubt.
 from __future__ import annotations
 
 import pytest
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import issue_registry as ir
 
 from custom_components.envisalink_field_programmer.const import DOMAIN
@@ -174,13 +174,36 @@ async def test_a_delay_prompt_that_does_not_show_the_digit_stops(hass, fake_serv
     await unload_entry(hass, entry)
 
 
-async def test_auto_stay_arm_is_not_offered(hass, fake_server):
-    from homeassistant.exceptions import ServiceValidationError
-
+async def test_auto_stay_arm_moves_on_to_the_next_field_by_itself(hass, fake_server):
+    # The panel leaves *84 after its digit and shows *85; only "*" is typed
+    # there, so *85 keeps its value.
     entry = await _setup(hass, fake_server)
+    fake_server.menu.auto_stay = "3"
+    await _set_timing(hass, entry, "84", 0)
+    assert _typed(fake_server) == "4112800*840**99"
+    assert fake_server.menu.auto_stay == "0"
+    assert fake_server.menu.cross_zone == "00"
+    assert _issue(hass, entry) is None
+    assert entry.runtime_data.data.system.program_mode is ProgramMode.CLOSED
+    await unload_entry(hass, entry)
+
+
+@pytest.mark.parametrize("model", ["vista_20p", "vista_15p", "vista_10p"])
+async def test_auto_stay_arm_is_refused_where_the_next_field_is_not_known(
+    hass, fake_server, model
+):
+    entry = await _setup(hass, fake_server, panel_model=model)
     with pytest.raises(ServiceValidationError) as raised:
         await _set_timing(hass, entry, "84", 1)
-    assert raised.value.translation_key == "invalid_timing_field"
-    assert raised.value.translation_placeholders["valid"] == "34, 35, 36"
+    assert raised.value.translation_key == "auto_stay_not_on_model"
+    assert _typed(fake_server) == ""
+    await unload_entry(hass, entry)
+
+
+async def test_an_auto_stay_value_out_of_range_is_refused(hass, fake_server):
+    entry = await _setup(hass, fake_server)
+    with pytest.raises(ServiceValidationError) as raised:
+        await _set_timing(hass, entry, "84", 9)
+    assert raised.value.translation_key == "invalid_timing_value"
     assert _typed(fake_server) == ""
     await unload_entry(hass, entry)

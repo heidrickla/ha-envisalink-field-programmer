@@ -7,7 +7,7 @@ New to programming a VISTA panel? [PROGRAMMING.md](../PROGRAMMING.md) explains t
 Three guided operations, each translating validated, structured input into the keystrokes Vista expects (see `custom_components/envisalink_field_programmer/field_programming.py`, built from the ADEMCO VISTA-21iP/VISTA-21iPSIA Programming Guide, K14488PRV3, and the prompts a VISTA-21iP showed on 2026-12-17):
 
 - `envisalink_field_programmer.program_zone`: zone type (offered as plain-language options like "Perimeter (instant)" or "Fire (smoke/heat detector)", not raw Vista field numbers), partition, reporting and wiring settings for one zone.
-- `envisalink_field_programmer.set_system_timing`: exit delay and entry delay 1/2. It writes partition 1's entry and leaves partition 2's as it is. Auto-stay arm (`*84`) is not driven: writing it has not been tried on a panel.
+- `envisalink_field_programmer.set_system_timing`: exit delay and entry delay 1/2. It writes partition 1's entry and leaves partition 2's as it is. Auto-stay arm (`*84`) is written on the VISTA-21iP; the 20P, 15P and 10P refuse it, since the field their panels move on to after `*84` has not been checked.
 - `envisalink_field_programmer.program_function_key`: assign the keypad's A/B/C/D function keys.
 
 This is a curated subset, not the full installer field set. Output and relay programming (`*79`/`*80`/`*81`), alpha descriptors (`*82`) and the installer-only configurable zone types (90 and 91) are out of scope.
@@ -38,6 +38,9 @@ The prompts, from a VISTA-21iP behind an EVL-4 on 2026-12-17 (Lewis's walk at th
 | `Enter * or #` | `*` | `Field?` |
 | `Field?` | `34`, `35` or `36` | `Exit Delay 1 2`, `Entry 1 Dly 1 2`, `Entry 2 Dly 1 2` |
 | delay prompt | partition 1's two digits, each shown as it goes in (`6` shows `06`), then `*`, which leaves partition 2's entry as it is | `Field?` |
+| `Field?` | `84` | `Auto Stay Opt` |
+| `Auto Stay Opt` | the value, one digit; the panel shows it and moves on by itself | `Cross Zn Timer` (`*85`) |
+| `Cross Zn Timer` | `*` alone, which leaves `*85` as it is | `Field?` |
 | `Field?` | `*99` | the disarmed display |
 
 Report code takes `01` with reporting on and `00` with it off. Hardwire type comes only where the model asks it, Partition only on the 21iP and 20P, and an expansion zone answers `NN Input Type` with `2` (aux wired) in place of hardwire type and response time. The 20P, 15P and 10P are taken to show the same prompt texts, with each model's prompt list from its own guide; only the VISTA-21iP has been run. `program_function_key` (`*57`) still types its keys in one go, as it did when it passed on a panel on 2026-12-13.
@@ -55,6 +58,7 @@ Pages are in the ADEMCO VISTA-21iP/VISTA-21iPSIA Programming Guide, K14488PRV3 1
 | `*56`, then one entry per prompt: SET TO CONFIRM, ENTER ZN NUM, summary, ZONE TYPE, PARTITION, REPORT CODE, HARDWIRE TYPE, RESPONSE TIME or INPUT TYPE, the summary again, PROGRAM ALPHA, `00` to quit ([each answer waits for its prompt](#each-answer-waits-for-its-prompt)) | Zone programming | Page 11, "*56 Zone Programming Menu Mode" |
 | Zone type codes | ZONE TYPE | Page 21, "Zone Type Definitions" |
 | `*34`, `*35`, `*36`, partition 1's value and `*` | Exit delay, entry delay 1, entry delay 2, partition 1's entry | Page 5, Data Field Programming Form |
+| `*84` and the value, then `*` at `*85` | Auto stay arm | Page 7, Data Field Programming Form |
 | `*57` | Function key menu | Page 4 ("Unlabeled keypad keys (known as ABCD keys)") and page 12 |
 | `A` to `D`, then `*` | PRESS KEY TO PGM: the function key itself, one of the four keys beside the digit keys | Page 12, "*57 Function Key Programming" |
 | `1` to `3`, then `*` | PARTITION | Page 12 |

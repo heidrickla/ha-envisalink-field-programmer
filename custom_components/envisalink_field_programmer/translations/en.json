@@ -253,7 +253,8 @@
           "field_12": "Exit delay 2",
           "field_34": "Exit delay, partition 1",
           "field_35": "Entry delay 1 (primary door), partition 1",
-          "field_36": "Entry delay 2 (secondary door), partition 1"
+          "field_36": "Entry delay 2 (secondary door), partition 1",
+          "field_84": "Auto-stay arm"
         }
       },
       "timing_partition": {
@@ -401,6 +402,9 @@
     },
     "invalid_timing_field": {
       "message": "Timing field {field} is not valid for {model}. Valid fields: {valid}."
+    },
+    "auto_stay_not_on_model": {
+      "message": "Auto-stay arm (*84) is written only on the VISTA-21iP. On the {model}, the data field the panel moves on to after *84 has not been checked, so the write could not wait for it. Set *84 at the keypad."
     },
     "invalid_timing_value": {
       "message": "That timing value is out of range: {error}"

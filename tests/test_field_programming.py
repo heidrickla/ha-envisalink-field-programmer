@@ -316,7 +316,7 @@ def test_build_system_timing_auto_stay_arm_valid_values():
     for value in (0, 1, 2, 3):
         assert build_system_timing_keystrokes(
             SystemTimingField.AUTO_STAY_ARM, value
-        ) == (f"*84{value}")
+        ) == (f"*84{value}*")
 
 
 def test_build_system_timing_auto_stay_arm_rejects_invalid():
@@ -431,11 +431,47 @@ def test_a_delay_write_sets_partition_1_and_leaves_partition_2():
     )
 
 
-def test_auto_stay_arm_is_not_driven():
-    with pytest.raises(ValueError, match="not driven"):
+def test_auto_stay_arm_stops_at_the_next_field_with_a_star():
+    # *84 takes one digit and the panel moves on to the next field by itself;
+    # the only key typed there is the "*" back to Field?.
+    stops = system_timing_stops(
+        SystemTimingField.AUTO_STAY_ARM,
+        2,
+        after_auto_stay=field_programming.CROSS_ZONE_TIMER_PROMPT,
+    )
+    assert _labels(stops) == [
+        "Installer Code",
+        "Field?",
+        "Auto Stay Opt",
+        "Cross Zn Timer",
+        "Field?",
+    ]
+    assert [stop.keys for stop in stops] == ["*", "84", "2", "*", ""]
+    assert stop_keys(stops) == build_system_timing_keystrokes(
+        SystemTimingField.AUTO_STAY_ARM, 2
+    )
+
+
+def test_auto_stay_arm_without_a_known_next_field_is_refused():
+    with pytest.raises(field_programming.AutoStayNotDriven):
         system_timing_stops(SystemTimingField.AUTO_STAY_ARM, 1)
+    # The range is checked first, so a bad value says so on every model.
+    with pytest.raises(ValueError, match="0, 1, 2, or 3") as raised:
+        system_timing_stops(SystemTimingField.AUTO_STAY_ARM, 9)
+    assert not isinstance(raised.value, field_programming.AutoStayNotDriven)
     with pytest.raises(ValueError):
         system_timing_stops(SystemTimingField.EXIT_DELAY, 200)
+
+
+def test_the_auto_stay_prompts_read_the_captured_displays():
+    auto_stay = field_programming.TIMING_PROMPTS[SystemTimingField.AUTO_STAY_ARM]
+    cross_zone = field_programming.CROSS_ZONE_TIMER_PROMPT
+    display = keypad_prompts.KeypadDisplay
+    assert auto_stay.shown(display("84", f"{'Auto Stay Opt':<30}84")) == "84"
+    assert auto_stay.shown(display("00", f"{'Auto Stay Opt':<30}00")) == "00"
+    assert auto_stay.shown(display("FF", "Auto Stay Opt")) == ""
+    assert cross_zone.shown(display("85", f"{'Cross Zn Timer':<30}85")) == "85"
+    assert cross_zone.shown(display("FF", "Field?")) is None
 
 
 def test_build_function_key_keystrokes():

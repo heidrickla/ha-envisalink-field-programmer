@@ -224,8 +224,10 @@ class PanelDialect(Protocol):
         field or out-of-range value; raises ``NotImplementedError`` if this
         dialect doesn't support guided timing at all."""
 
-    def timing_stops(self, field_key: str, value: int, partition: int) -> list[Stop]:
-        """The prompts a timing-field edit answers, from the entry prompt on.
+    def timing_stops(
+        self, field_key: str, value: int, partition: int, model_id: str
+    ) -> list[Stop]:
+        """The prompts a timing-field edit answers on ``model_id``, from the entry prompt on.
 
         What the guided timing operation types, one prompt at a time; see
         :mod:`keypad_prompts`. Raises ``ValueError`` for an unknown field or an

@@ -213,10 +213,9 @@ async def test_the_walk_does_not_send_the_stray_star():
     assert panel.menu.zones[2].zone_type == 3
 
 
-def test_the_fake_answers_like_the_driven_run():
-    # Each key of the driven run, typed into the fake, gets the displays the
-    # panel showed after it (a blinking cursor's repeats aside).
-    lines = (FIXTURES / "vista21ip-driven-20261217.log").read_text().splitlines()
+def _shown_after(fixture: str) -> list[tuple[str, set[str]]]:
+    """Each key a driven run typed, with the displays the panel showed after it."""
+    lines = (FIXTURES / fixture).read_text().splitlines()
     shown_after: list[tuple[str, set[str]]] = []
     for line in lines:
         _, _, rest = line.partition(" ")
@@ -224,6 +223,13 @@ def test_the_fake_answers_like_the_driven_run():
             shown_after.append((rest.removeprefix("SENT "), set()))
         elif rest.startswith("%00") and shown_after:
             shown_after[-1][1].add(_display(rest).text())
+    return shown_after
+
+
+def test_the_fake_answers_like_the_driven_run():
+    # Each key of the driven run, typed into the fake, gets the displays the
+    # panel showed after it (a blinking cursor's repeats aside).
+    shown_after = _shown_after("vista21ip-driven-20261217.log")
     menu = FakeVistaMenu()
     zone_2 = menu.zone_values(2)
     zone_2.zone_type, zone_2.hardwire = 1, "3"
@@ -235,3 +241,59 @@ def test_the_fake_answers_like_the_driven_run():
         keys += key
         assert {_display(f).text() for f in menu.press(key)} == panel, keys
     assert keys == "*56002**01*1*01*3*1**0" + "00*35" + "60*"
+
+
+def test_the_fake_answers_like_the_driven_auto_stay_run():
+    # The *84 write of 2026-12-17: the digit shows, then the panel moves on
+    # to *85 by itself, and "*" there returns to Field?.
+    menu = FakeVistaMenu()
+    menu.enter()
+    keys = ""
+    for key, panel in _shown_after("vista21ip-driven-84-20261217.log"):
+        if key == "#":
+            break  # the #84 and #85 reviews that followed are not scripted
+        keys += key
+        assert {_display(f).text() for f in menu.press(key)} == panel, keys
+    assert keys == "*840*"
+    assert menu.auto_stay == "0"
+    assert menu.cross_zone == "00"
+
+
+def _auto_stay(value: int, after=None):
+    return field_programming.system_timing_stops(
+        SystemTimingField.AUTO_STAY_ARM,
+        value,
+        after_auto_stay=after or field_programming.CROSS_ZONE_TIMER_PROMPT,
+    )
+
+
+async def test_auto_stay_arm_is_written_and_the_next_field_left_alone():
+    panel = Panel()
+    panel.menu.auto_stay = "3"
+    await panel.walk(_auto_stay(1))
+    assert panel.sent == "*841*"
+    assert panel.menu.auto_stay == "1"
+    assert panel.menu.cross_zone == "00"
+    assert panel.menu.state == "field"
+
+
+async def test_auto_stay_arm_stops_when_another_field_follows():
+    # A model whose field after *84 is not the one expected: the walk stops
+    # at the display it did not expect, with no key typed on that field.
+    other = keypad_prompts.Prompt("Exit Delay 1 2", r"Exit Delay 1 2\s*\S*")
+    panel = Panel()
+    with pytest.raises(PromptNotSeen) as raised:
+        await panel.walk(_auto_stay(2, after=other))
+    assert raised.value.expected == "Exit Delay 1 2"
+    assert raised.value.seen.text() == "Cross Zn Timer 00"
+    assert not raised.value.timed_out
+    assert panel.sent == "*842"
+
+
+async def test_auto_stay_arm_stops_when_the_panel_does_not_move_on():
+    panel = Panel(FakeVistaMenu(silent_after=3))
+    with pytest.raises(PromptNotSeen) as raised:
+        await panel.walk(_auto_stay(2), timeout=0.05)
+    assert raised.value.timed_out
+    assert raised.value.expected == "Cross Zn Timer"
+    assert panel.sent == "*842"

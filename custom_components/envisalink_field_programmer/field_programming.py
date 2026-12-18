@@ -596,17 +596,25 @@ SYSTEM_TIMING_RANGES: dict[SystemTimingField, tuple[int, int, dict[int, str]]] =
 }
 
 
-# The delay fields' prompts. Each holds a two-digit entry for partition 1,
-# then one for partition 2; each digit typed shows as a two-digit field ("6"
-# shows 06). Auto-stay arm (*84) has no captured prompt, so it is not driven.
+# The timing fields' prompts. Each delay field holds a two-digit entry for
+# partition 1, then one for partition 2; each digit typed shows as a
+# two-digit field ("6" shows 06). Auto-stay arm (*84) takes one digit and then
+# moves on to the next data field by itself.
 TIMING_PROMPTS: dict[SystemTimingField, Prompt] = {
     field: Prompt(label, rf"{label}\s*(?P<value>\S*)")
     for field, label in (
         (SystemTimingField.EXIT_DELAY, "Exit Delay 1 2"),
         (SystemTimingField.ENTRY_DELAY_1, "Entry 1 Dly 1 2"),
         (SystemTimingField.ENTRY_DELAY_2, "Entry 2 Dly 1 2"),
+        (SystemTimingField.AUTO_STAY_ARM, "Auto Stay Opt"),
     )
 }
+# The VISTA-21iP's *85, which it showed by itself once *84's digit was in.
+CROSS_ZONE_TIMER_PROMPT = Prompt("Cross Zn Timer", r"Cross Zn Timer\s*(?P<value>\S*)")
+
+
+class AutoStayNotDriven(ValueError):
+    """Auto-stay arm on a model whose field after *84 is not known."""
 
 
 def _timing_digits(field: SystemTimingField, value: int) -> str:
@@ -629,27 +637,37 @@ def build_system_timing_keystrokes(field: SystemTimingField, value: int) -> str:
 
     ``*`` shows Field?, then the field number and the value. The delay fields
     hold partition 1's entry then partition 2's; the ``*`` after partition 1's
-    two digits leaves partition 2's as it is and returns to Field?. These are
-    the keys system_timing_stops() types. Auto-stay arm (*84) is kept as
-    reference: it is not driven.
+    two digits leaves partition 2's as it is and returns to Field?. Auto-stay
+    arm moves on to the next field after its digit, and ``*`` there returns to
+    Field? without changing it. These are the keys system_timing_stops() types.
+    """
+    return f"*{field.value}{_timing_digits(field, value)}*"
+
+
+def system_timing_stops(
+    field: SystemTimingField, value: int, *, after_auto_stay: Prompt | None = None
+) -> list[Stop]:
+    """The prompts a timing field's write answers, from the entry prompt to Field?.
+
+    A delay field writes partition 1's entry only: ``*`` after its two digits
+    leaves partition 2's entry as it is. Auto-stay arm's one digit moves the
+    panel on to ``after_auto_stay``, the model's next data field, where the
+    only key typed is the ``*`` back to Field?. Raises ValueError for a value
+    out of range, and AutoStayNotDriven for auto-stay arm without
+    ``after_auto_stay``.
     """
     digits = _timing_digits(field, value)
+    prompt = TIMING_PROMPTS[field]
     if field == SystemTimingField.AUTO_STAY_ARM:
-        return f"*{field.value}{digits}"
-    return f"*{field.value}{digits}*"
-
-
-def system_timing_stops(field: SystemTimingField, value: int) -> list[Stop]:
-    """The prompts a delay field's write answers, from the entry prompt to Field?.
-
-    Writes partition 1's entry only: ``*`` after its two digits leaves
-    partition 2's entry as it is. Raises ValueError for a value out of range
-    or a field with no captured prompt (auto-stay arm, *84).
-    """
-    digits = _timing_digits(field, value)
-    prompt = TIMING_PROMPTS.get(field)
-    if prompt is None:
-        raise ValueError(f"{field.name} is not driven: its prompt is not captured")
+        if after_auto_stay is None:
+            raise AutoStayNotDriven(field.name)
+        return [
+            *_TO_FIELD,
+            Stop(FIELD_PROMPT, field.value),
+            Stop(prompt, digits),
+            Stop(after_auto_stay, "*"),
+            Stop(FIELD_PROMPT),
+        ]
     first, second = digits[0], digits[1]
     return [
         *_TO_FIELD,

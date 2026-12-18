@@ -44,6 +44,7 @@ from .entity import programming_entity_display_name
 from .field_programming import (
     LIFE_SAFETY_ZONE_TYPE_CODES,
     ZONE_TYPES,
+    AutoStayNotDriven,
     FunctionKeyAction,
     FunctionKeyLetter,
     HardwireType,
@@ -455,7 +456,15 @@ async def async_set_system_timing(
     # The value range depends on the field and the dialect, so the schema
     # cannot check it; the builder's ValueError is the user's mistake.
     try:
-        stops = coordinator.dialect.timing_stops(field, value, partition)
+        stops = coordinator.dialect.timing_stops(
+            field, value, partition, coordinator.panel_model.model_id
+        )
+    except AutoStayNotDriven as err:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="auto_stay_not_on_model",
+            translation_placeholders={"model": coordinator.panel_model.label},
+        ) from err
     except ValueError as err:
         raise ServiceValidationError(
             translation_domain=DOMAIN,

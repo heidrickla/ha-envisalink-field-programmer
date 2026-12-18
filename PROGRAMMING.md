@@ -9,10 +9,10 @@ Read [Safety](docs/field-programming.md#safety-read-this) first. The integration
 | Change | Where |
 |---|---|
 | The type, partition, reporting, wiring style and response time of a board zone, a doubled zone or a zone on a wired zone expander | Device page, Program zone (action `program_zone`) |
-| Partition 1's exit delay, entry delay 1 and 2 | Device page, Set system timing (action `set_system_timing`) |
+| Partition 1's exit delay, entry delay 1 and 2; auto-stay arm (VISTA-21iP) | Device page, Set system timing (action `set_system_timing`) |
 | What the keypad's A, B, C and D keys do | Device page, Program function key (action `program_function_key`) |
 | Wireless (5800-series) zones and buttons, enrolling a transmitter | Keypad, `*56` |
-| Partition 2's delays, auto-stay arm | Keypad, `*34` to `*36` and `*84` |
+| Partition 2's delays; auto-stay arm on the VISTA-20P, 15P and 10P | Keypad, `*34` to `*36` and `*84` |
 | Zone names shown on the keypad | Keypad, `*82` |
 | Relays and outputs, user codes, the communicator and phone settings | Keypad, or an installer's downloader software |
 
@@ -121,13 +121,16 @@ The same change from an automation or script is the `program_zone` action; the [
 
 ## Change the exit or entry delay
 
-1. Timing field: Exit delay, Entry delay 1 (primary door) or Entry delay 2 (secondary door). Each sets partition 1's delay and leaves partition 2's as it is. Auto-stay arm (`*84`) is set at the keypad: the integration does not drive it.
+1. Timing field: Exit delay, Entry delay 1 (primary door) or Entry delay 2 (secondary door). Each sets partition 1's delay and leaves partition 2's as it is. On a VISTA-21iP there is also Auto-stay arm; on the 20P, 15P and 10P set it at the keypad (`*84`), since the field those panels move on to after it has not been checked.
 2. Timing value, checked when you press the button:
 
 | Field | Values | Factory default |
 |---|---|---|
 | Exit delay | 0 to 96 seconds, or 97 for 120 seconds | 60 |
 | Entry delay 1, Entry delay 2 | 0 to 96 seconds, or 97, 98, 99 for 120, 180, 240 seconds | 30 |
+| Auto-stay arm | 0 off, 1 partition 1, 2 partition 2, 3 both | 3 |
+
+Auto-stay arm switches an Away arming to Stay when nobody opens an entry door during the exit delay.
 
 3. Turn on Confirm programming and press Set system timing.
 

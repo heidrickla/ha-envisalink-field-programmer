@@ -169,11 +169,12 @@ set_system_timing:
   description: >-
     Guided edit of a single timing data field. Valid field numbers and value
     encodings depend on the panel model: residential VISTA uses 34 (exit
-    delay) and 35/36 (entry delay 1/2) in seconds. It writes partition 1's
-    entry only and leaves partition 2's as it is. Each key is typed only after
-    the keypad shows the prompt it answers. Auto-stay arm (84) is not driven,
-    since writing it has not been tried on a panel. Only the residential
-    VISTA models drive it; the commercial VISTA and DSC models refuse it.
+    delay) and 35/36 (entry delay 1/2) in seconds, and 84 (auto-stay arm,
+    0-3). A delay write sets partition 1's entry only and leaves partition
+    2's as it is. Each key is typed only after the keypad shows the prompt it
+    answers. Auto-stay arm is written on the VISTA-21iP only; the 20P, 15P and
+    10P refuse it. Only the residential VISTA models drive this action; the
+    commercial VISTA and DSC models refuse it.
     Always opens Program Mode, so an installer code must be configured and
     confirm must be true.
   fields:
@@ -188,7 +189,8 @@ set_system_timing:
       name: Field
       description: >-
         Timing field id for this panel. Residential VISTA: 34/35/36, partition
-        1's entry. An invalid id for the selected model is refused.
+        1's entry, and 84 (VISTA-21iP only). An invalid id for the selected
+        model is refused.
       required: true
       selector:
         text:
@@ -197,7 +199,7 @@ set_system_timing:
       description: >-
         New value for partition 1. Residential exit/entry delays (34/35/36):
         seconds (0-96) or the field's extended-time codes. Partition 2's entry
-        is left as it is.
+        is left as it is. Auto-stay arm (84): 0-3.
       required: true
       selector:
         number:

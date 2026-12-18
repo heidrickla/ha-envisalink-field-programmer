@@ -491,11 +491,10 @@ async def test_the_timing_button_sends_what_the_action_sends(hass, fake_server):
 async def test_a_timing_value_the_field_cannot_take_is_refused(hass, fake_server):
     # The number entity's bounds are the widest any field takes; what a
     # particular field accepts is narrower, and the dialect's builder is what
-    # knows. 98 and 99 are extended-time codes on entry delay but not on exit
-    # delay.
+    # knows. 97-99 are extended-time codes on entry delay but not on auto-stay.
     entry = await _setup(hass, fake_server)
     await _select(
-        hass, _entity_id(hass, entry, "select", "program_timing_field"), "field_34"
+        hass, _entity_id(hass, entry, "select", "program_timing_field"), "field_84"
     )
     await _set_number(
         hass, _entity_id(hass, entry, "number", "program_timing_value"), 99

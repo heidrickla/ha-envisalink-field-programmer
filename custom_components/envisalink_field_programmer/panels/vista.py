@@ -48,10 +48,10 @@ Each residential model's ``*56`` prompts and zone numbering are in
 from __future__ import annotations
 
 from ..field_programming import (
+    CROSS_ZONE_TIMER_PROMPT,
     LIFE_SAFETY_ZONE_TYPE_CODES,
     SYSTEM_TIMING_DESCRIPTIONS,
     SYSTEM_TIMING_LABELS,
-    TIMING_PROMPTS,
     VISTA_10P_ZONES,
     VISTA_15P_ZONES,
     VISTA_20P_21IP_ZONES,
@@ -63,7 +63,7 @@ from ..field_programming import (
     build_system_timing_keystrokes,
     system_timing_stops,
 )
-from ..keypad_prompts import Stop
+from ..keypad_prompts import Prompt, Stop
 from .base import (
     GuidedOp,
     PanelDialect,
@@ -106,9 +106,10 @@ class VistaDialect:
         {GuidedOp.ZONE, GuidedOp.TIMING, GuidedOp.FUNCTION_KEY}
     )
     guided_field_programming_note = (
-        "Residential VISTA *56 zone programming, *34/*35/*36 timing, and *57 "
-        "function keys are all wired into the guided flow. Auto-stay arm (*84) "
-        "is not: writing it has not been tried on a panel."
+        "Residential VISTA *56 zone programming, *34/*35/*36/*84 timing, and "
+        "*57 function keys are all wired into the guided flow. Auto-stay arm "
+        "(*84) is written on the VISTA-21iP only, the one model whose field "
+        "after it is known."
     )
 
     def zone_types(self) -> dict[int, ZoneTypeDef]:
@@ -134,9 +135,7 @@ class VistaDialect:
                 description=SYSTEM_TIMING_DESCRIPTIONS.get(f, ""),
                 partition_specific=False,  # partition 1's entry is written
             )
-            # Only fields with a captured prompt are driven, so not *84.
             for f in SystemTimingField
-            if f in TIMING_PROMPTS
         }
 
     def build_timing_keystrokes(
@@ -145,9 +144,15 @@ class VistaDialect:
         # Partition 1's entry is written; partition is ignored.
         return build_system_timing_keystrokes(SystemTimingField(field_key), value)
 
-    def timing_stops(self, field_key: str, value: int, partition: int) -> list[Stop]:
+    def timing_stops(
+        self, field_key: str, value: int, partition: int, model_id: str
+    ) -> list[Stop]:
         # Partition 1's entry is written; partition is ignored.
-        return system_timing_stops(SystemTimingField(field_key), value)
+        return system_timing_stops(
+            SystemTimingField(field_key),
+            value,
+            after_auto_stay=VISTA_FIELD_AFTER_AUTO_STAY.get(model_id),
+        )
 
 
 VISTA_DIALECT: PanelDialect = VistaDialect()
@@ -287,7 +292,9 @@ class CommercialVistaDialect:
     def timing_fields(self) -> dict[str, TimingFieldDef]:
         return _COMMERCIAL_TIMING_FIELDS
 
-    def timing_stops(self, field_key: str, value: int, partition: int) -> list[Stop]:
+    def timing_stops(
+        self, field_key: str, value: int, partition: int, model_id: str
+    ) -> list[Stop]:
         raise NotImplementedError("commercial VISTA guided timing is not driven")
 
     def build_timing_keystrokes(
@@ -418,4 +425,12 @@ VISTA_ZONE_LAYOUTS: dict[str, VistaZoneLayout] = {
     "vista_20p": VISTA_20P_21IP_ZONES,
     "vista_15p": VISTA_15P_ZONES,
     "vista_10p": VISTA_10P_ZONES,
+}
+
+# The data field each residential model shows by itself once *84's digit is
+# in, which the auto-stay write waits for. Only the VISTA-21iP's is known
+# (*85, captured 2026-12-17); the 20P, 15P and 10P guides were not checked for
+# it, so auto-stay arm is refused on those models.
+VISTA_FIELD_AFTER_AUTO_STAY: dict[str, Prompt] = {
+    "vista_21ip": CROSS_ZONE_TIMER_PROMPT,
 }

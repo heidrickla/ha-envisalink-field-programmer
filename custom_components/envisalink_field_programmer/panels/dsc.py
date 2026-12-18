@@ -159,7 +159,9 @@ class DscPowerSeriesDialect:
             "build_dsc_partition_timing() directly for the keystroke string."
         )
 
-    def timing_stops(self, field_key: str, value: int, partition: int) -> list[Stop]:
+    def timing_stops(
+        self, field_key: str, value: int, partition: int, model_id: str
+    ) -> list[Stop]:
         raise NotImplementedError("DSC guided timing is not driven")
 
     def program_mode_entry(self, installer_code: str) -> str:

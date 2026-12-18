@@ -20,11 +20,11 @@ PARTITION_2_DISARMED_READY_FRAME = DISARMED_READY_FRAME.replace("%00,01,", "%00,
 
 
 def keypad_frame(
-    field_: str, alpha: str, icons: str = "0040", partition: int = 1
+    field_: str, alpha: str, icons: str = "0040", partition: int = 1, beep: str = "00"
 ) -> str:
     """A ``%00`` keypad display frame as the EVL-4 sends it: 32 characters of text."""
     assert len(alpha) <= 32, alpha
-    return f"%00,{partition:02d},{icons},{field_},00,{alpha:<32}$"
+    return f"%00,{partition:02d},{icons},{field_},{beep},{alpha:<32}$"
 
 
 @dataclass
@@ -47,6 +47,8 @@ _TIMING_LABELS = {
     "35": "Entry 1 Dly 1 2",
     "36": "Entry 2 Dly 1 2",
 }
+_AUTO_STAY_LABEL = "Auto Stay Opt"
+_CROSS_ZONE_LABEL = "Cross Zn Timer"
 # The value prompts of a zone and how many digits each takes.
 _WIDTH = {
     "zone_type": 2,
@@ -68,8 +70,11 @@ class FakeVistaMenu:
     "0" alone moves SET TO CONFIRM and PROGRAM ALPHA on, a zone number needs
     "*", the summary shows again after a zone's last prompt, "00" quits the
     zone menu at once, a value prompt waits for "*", and each digit of a delay
-    field shows as a two-digit field. The *56 prompt list per zone follows
-    the settings below; the defaults are the 21iP's with zone doubling off.
+    field shows as a two-digit field. Auto-stay arm (*84) is scripted from
+    vista21ip-driven-84-20261217.log: its one digit shows, then the panel moves
+    on to *85 (Cross Zn Timer) by itself, where "*" returns to Field?. The *56
+    prompt list per zone follows the settings below; the defaults are the
+    21iP's with zone doubling off.
     """
 
     partition_prompt: bool = True
@@ -92,6 +97,9 @@ class FakeVistaMenu:
             "36": list("3000"),
         }
     )
+    # *84's value, 0-3, and *85's, which only a digit typed there changes.
+    auto_stay: str = "0"
+    cross_zone: str = "00"
     state: str = "idle"
     keys: int = 0
     zone: int = 0
@@ -149,6 +157,8 @@ class FakeVistaMenu:
             return [keypad_frame("F5", "Set to Confirm? 0=No,1=Yes     0", "0C40")]
         if number in _TIMING_LABELS:
             return self._timing_open(number)
+        if number == "84":
+            return self._auto_stay_open()
         # *99 leaves (the server reports it); anything else is not scripted.
         self.state = "idle" if number == "99" else "other"
         return []
@@ -335,6 +345,38 @@ class FakeVistaMenu:
             self.state = "other"
             return []
         return [keypad_frame(f"0{key}", self._timing_alpha(f"0{key}"))]
+
+    # --- *84, *85 -----------------------------------------------------------------
+
+    def _auto_stay_open(self) -> list[str]:
+        self.state = "auto_stay"
+        return [
+            keypad_frame("F8", f"{_AUTO_STAY_LABEL:<31}8", "0840"),
+            keypad_frame("84", f"{_AUTO_STAY_LABEL:<30}84"),
+            keypad_frame("FF", _AUTO_STAY_LABEL, "0C40"),
+        ]
+
+    def _on_auto_stay(self, key: str) -> list[str]:
+        if key == "*":
+            return [keypad_frame("FF", _AUTO_STAY_LABEL, "0C40"), *self._field()]
+        if key not in "0123":
+            return []
+        self.auto_stay = key
+        self.state = "cross_zone"
+        return [
+            keypad_frame("0" + key, f"{_AUTO_STAY_LABEL:<30}0{key}", beep="03"),
+            # About a second later the panel moves on to *85 by itself.
+            keypad_frame(self.cross_zone, f"{_CROSS_ZONE_LABEL:<30}{self.cross_zone}"),
+            keypad_frame("85", f"{_CROSS_ZONE_LABEL:<30}85"),
+            keypad_frame("FF", _CROSS_ZONE_LABEL, "0C40"),
+        ]
+
+    def _on_cross_zone(self, key: str) -> list[str]:
+        if key == "*":
+            return [keypad_frame("FF", _CROSS_ZONE_LABEL, "0C40"), *self._field()]
+        # A digit here would change *85: never scripted.
+        self.state = "other"
+        return []
 
 
 class FakeEnvisalinkServer:
