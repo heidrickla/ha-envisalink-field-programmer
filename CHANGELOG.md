@@ -18,6 +18,7 @@ Dates are the day the work landed on `main`, which is not the day a release was 
 
 ### Changed
 
+- The device's network connection is passed to Home Assistant when the device info is built, instead of set on it afterwards, which Home Assistant deprecates.
 - The README's How it is checked section records the zone and timing writes on an EVL-4 and VISTA-21iP.
 - Auto-stay arm is refused on the VISTA-20P, 15P and 10P: the field their panels move on to after `*84` has not been checked, so the write could not wait for it. Set it at the keypad on those models.
 

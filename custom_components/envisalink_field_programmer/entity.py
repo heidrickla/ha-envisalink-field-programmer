@@ -31,8 +31,11 @@ class VistaConsoleEntity(CoordinatorEntity[VistaConsoleCoordinator]):
     @override
     def device_info(self) -> DeviceInfo:
         entry = self.coordinator.entry
-        info = DeviceInfo(
+        # Only a DHCP discovery can learn the MAC; TPI never reports it.
+        mac = entry.data.get(CONF_MAC)
+        return DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
+            connections={(CONNECTION_NETWORK_MAC, mac)} if mac else set(),
             name=entry.title,
             manufacturer="Honeywell / EyezOn",
             model="VISTA panel via Envisalink EVL-3/EVL-4",
@@ -40,10 +43,6 @@ class VistaConsoleEntity(CoordinatorEntity[VistaConsoleCoordinator]):
             # settings and firmware live.
             configuration_url=f"http://{entry.data[CONF_HOST]}",
         )
-        # Only a DHCP discovery can learn the MAC; TPI never reports it.
-        if mac := entry.data.get(CONF_MAC):
-            info["connections"] = {(CONNECTION_NETWORK_MAC, mac)}
-        return info
 
     @property
     @override
