@@ -6,7 +6,7 @@ Arm, disarm and watch a Honeywell/Ademco VISTA alarm panel over a local EyezOn E
 
 The Home Assistant device page with a simulated panel. See the [programming form](docs/field-programming.md#the-device-page) for guided writes.
 
-[![CI](https://github.com/heidrickla/ha-envisalink-field-programmer/actions/workflows/ci.yml/badge.svg)](https://github.com/heidrickla/ha-envisalink-field-programmer/actions/workflows/ci.yml) [![Tests](https://github.com/heidrickla/ha-envisalink-field-programmer/actions/workflows/tests.yml/badge.svg)](https://github.com/heidrickla/ha-envisalink-field-programmer/actions/workflows/tests.yml) [![HACS](https://img.shields.io/badge/HACS-custom-orange.svg)](https://hacs.xyz) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![CI](https://github.com/heidrickla/ha-envisalink-field-programmer/actions/workflows/ci.yml/badge.svg)](https://github.com/heidrickla/ha-envisalink-field-programmer/actions/workflows/ci.yml) [![Tests](https://github.com/heidrickla/ha-envisalink-field-programmer/actions/workflows/tests.yml/badge.svg)](https://github.com/heidrickla/ha-envisalink-field-programmer/actions/workflows/tests.yml) [![HACS](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://github.com/hacs/integration) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 ## Install
 
@@ -89,21 +89,12 @@ automation:
 
 At 22:00 the panel bypasses zone 5 and Zone 5 Bypass reads on. Entity ids follow your Envisalink's address; this one assumes an entry titled "Envisalink Field Programmer (203.0.113.50)".
 
-## How it is checked
-
-- 625 automated tests run against a simulated Envisalink that answers each key with the keypad displays captured from a real panel.
-- On 2026-12-17 `program_zone` and `set_system_timing` ran on an EVL-4 and a VISTA-21iP, writing the values the panel already held. Zone 2 (entry/exit 1, partition 1, report code 10, zone doubled, response time 1) finished in 16 seconds and `*35` (entry delay 1, 60 seconds) in 8, each ending disarmed and ready. A `*58` and `#35` review at the keypad afterwards showed zone 1, zone 2 and both partitions' entry delays unchanged.
-- On 2026-12-17 `*84` (auto-stay arm) was written as 0, the value it held, first key by key over the TPI and then by `set_system_timing` in 10 seconds. The panel moves on to `*85` by itself after the digit, and a `#84` review afterwards read 0.
-- The build before typed the `*56` keys in one go. On that panel `Set to Confirm?` moves on at `0`, so its next `*` took zone 01 and every later key answered the prompt before it. That is why each answer now waits for its prompt.
-- On 2026-12-13 `program_function_key` ran on the same panel: key A, partition 1, Default emergency (the value the key already held). The panel sent no Contact ID 627 or 628 over the TPI; Program Mode showed only on the keypad display, as `Installer Code 20` on entry and the disarmed display after `*99`. The operation finished in 10 seconds and left the panel disarmed and ready.
-- Guided operations on the VISTA-20P, 15P and 10P use prompt lists from their installation guides and have not run on those panels.
-
 ## Documentation
 
 | Page | Covers |
 |---|---|
 | [Configuration](docs/configuration.md) | Install detail, setup screens, options, discovery, reconfiguring, the one-client limit, removal |
-| [Field programming](docs/field-programming.md) | Guided operations, keystroke sources, safety, backups, the device page form |
+| [Field programming](docs/field-programming.md) | Guided operations, keystroke sources, safety, backups, the device page form, the panel runs that checked them |
 | [Reference](docs/reference.md) | Features, every action and its fields, examples, panel model support |
 | [How it works](docs/how-it-works.md) | Push updates, polling, reconnects, protocol behaviour |
 | [PROGRAMMING.md](PROGRAMMING.md) | Field programming step by step, for a first-time installer |

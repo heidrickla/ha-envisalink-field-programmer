@@ -9,6 +9,7 @@ Dates are the day the work landed on `main`, which is not the day a release was 
 ### Changed
 
 - The field programming guide's "Check on your panel" table records the 2026-12-17 zone and timing writes on a VISTA-21iP, which it still listed as not run.
+- The README is the short store page now that the integration is in the HACS default list: the HACS badge reads Default, and the panel runs moved from its "How it is checked" section to [Runs on a panel](docs/field-programming.md#runs-on-a-panel).
 
 ## [0.8.7] - 2026-12-17
 
