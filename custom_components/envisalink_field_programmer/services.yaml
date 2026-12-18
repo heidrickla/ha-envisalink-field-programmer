@@ -172,7 +172,7 @@ set_system_timing:
     delay) and 35/36 (entry delay 1/2) in seconds. It writes partition 1's
     entry only and leaves partition 2's as it is. Each key is typed only after
     the keypad shows the prompt it answers. Auto-stay arm (84) is not driven,
-    since its prompt has not been captured on a panel. Only the residential
+    since writing it has not been tried on a panel. Only the residential
     VISTA models drive it; the commercial VISTA and DSC models refuse it.
     Always opens Program Mode, so an installer code must be configured and
     confirm must be true.

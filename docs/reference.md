@@ -89,7 +89,7 @@ Guided edit of a single timing data field. Always opens Program Mode, so an inst
 | Field | Required | Description |
 |---|---|---|
 | `entry_id` | yes | Config entry to program. |
-| `field` | yes | Timing field id for this panel. Residential VISTA: `34` exit delay, `35` entry delay 1, `36` entry delay 2, each partition 1's entry. Auto-stay arm (`84`) is not driven: its keypad prompt has not been captured on a panel. An id the selected model does not have is refused. |
+| `field` | yes | Timing field id for this panel. Residential VISTA: `34` exit delay, `35` entry delay 1, `36` entry delay 2, each partition 1's entry. Auto-stay arm (`84`) is not driven: writing it has not been tried on a panel. An id the selected model does not have is refused. |
 | `value` | yes | Partition 1's new value. Residential exit and entry delays: seconds, 0 to 96, or the field's extended-time codes. |
 | `partition` | no, default `1` | Partition to program, 1 to 8. Reserved for partition-specific timing; every driven panel ignores it and writes partition 1's entry. |
 | `confirm` | yes | Must be `true`. This always opens Program Mode. |

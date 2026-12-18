@@ -108,7 +108,7 @@ class VistaDialect:
     guided_field_programming_note = (
         "Residential VISTA *56 zone programming, *34/*35/*36 timing, and *57 "
         "function keys are all wired into the guided flow. Auto-stay arm (*84) "
-        "is not: its keypad prompt has not been captured on a panel."
+        "is not: writing it has not been tried on a panel."
     )
 
     def zone_types(self) -> dict[int, ZoneTypeDef]:

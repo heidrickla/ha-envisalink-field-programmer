@@ -6,17 +6,22 @@ Dates are the day the work landed on `main`, which is not the day a release was 
 
 ## [Unreleased]
 
+## [0.8.7] - 2026-12-17
+
 ### Fixed
 
 - Guided zone and timing writes type each answer only after the keypad shows the prompt it answers, and stop at anything else. On a VISTA-21iP behind an EVL-4 on 2026-12-17 the blind `*56` sequence sent a `*` after `Set to Confirm? 0`, which the panel had already left on the `0`: the `*` took the filled-in zone 01, every later key answered the prompt before it, zone 2's values went to zone 1, the `1` for reporting answered `Program Alpha?` yes, and `*99` never left Program Mode. The panel also shows the zone summary again after the zone's last prompt, which the sequence did not expect. Now each prompt's keys go out once the Program Mode partition's display shows it; a display that is neither that prompt nor the next one, or no display for 10 seconds, stops the write with nothing more typed, Program Mode in doubt with its repair issue, and an error that names the prompt expected and what the keypad showed. Report code is typed as `01` or `00`, `Set to Confirm?` and `Program Alpha?` get `0` alone, and `00` quits the zone menu without a `*`.
 - Timing writes set partition 1's entry only and leave partition 2's as it is; the services, the timing field names and the documentation say so.
-
 - Keypad updates for the Program Mode "Field?" prompt are no longer rejected as malformed. That prompt carries two hex digits (`FF`, `F9`) where a zone number usually is, which logged a "Rejected %00 keypad update" warning and dropped the update while an operation was in Program Mode.
 - On an entry with two or more partitions, a disarmed display from another partition no longer ends Program Mode. Only the partition that showed the `Installer Code` prompt, or the one the opening sequence typed on, closes it with its disarmed display; otherwise only Contact ID 628 does. Before this, partition 2 staying disarmed while partition 1 was in Program Mode cleared the state and its repair issue, and arm, disarm and bypass were allowed again.
 
+### Changed
+
+- The README's How it is checked section records the zone and timing writes on an EVL-4 and VISTA-21iP.
+
 ### Removed
 
-- Auto-stay arm (`*84`) from Set system timing. Its keypad prompt has not been captured on a panel, so a write could not wait for it; set it at the keypad.
+- Auto-stay arm (`*84`) from Set system timing. Writing it has not been tried on a panel, so a write could not be checked prompt by prompt; set it at the keypad.
 - Guided timing on the commercial VISTA-128BP/250BP. Its `*09`-`*12` builder is derived from the guide and has not been confirmed on a panel, so no guided operation is offered on these models; arm, disarm and bypass still work.
 
 ## [0.8.6] - 2026-12-13

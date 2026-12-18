@@ -7,7 +7,7 @@ New to programming a VISTA panel? [PROGRAMMING.md](../PROGRAMMING.md) explains t
 Three guided operations, each translating validated, structured input into the keystrokes Vista expects (see `custom_components/envisalink_field_programmer/field_programming.py`, built from the ADEMCO VISTA-21iP/VISTA-21iPSIA Programming Guide, K14488PRV3, and the prompts a VISTA-21iP showed on 2026-12-17):
 
 - `envisalink_field_programmer.program_zone`: zone type (offered as plain-language options like "Perimeter (instant)" or "Fire (smoke/heat detector)", not raw Vista field numbers), partition, reporting and wiring settings for one zone.
-- `envisalink_field_programmer.set_system_timing`: exit delay and entry delay 1/2. It writes partition 1's entry and leaves partition 2's as it is. Auto-stay arm (`*84`) is not driven: its keypad prompt has not been captured on a panel.
+- `envisalink_field_programmer.set_system_timing`: exit delay and entry delay 1/2. It writes partition 1's entry and leaves partition 2's as it is. Auto-stay arm (`*84`) is not driven: writing it has not been tried on a panel.
 - `envisalink_field_programmer.program_function_key`: assign the keypad's A/B/C/D function keys.
 
 This is a curated subset, not the full installer field set. Output and relay programming (`*79`/`*80`/`*81`), alpha descriptors (`*82`) and the installer-only configurable zone types (90 and 91) are out of scope.

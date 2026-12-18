@@ -91,9 +91,11 @@ At 22:00 the panel bypasses zone 5 and Zone 5 Bypass reads on. Entity ids follow
 
 ## How it is checked
 
-- 587 automated tests run against a simulated Envisalink, including the keypad frames captured below.
-- On 2026-12-13 `program_function_key` ran on an EVL-4 and a VISTA-21iP: key A, partition 1, Default emergency (the value the key already held). That panel sent no Contact ID 627 or 628 over the TPI. Program Mode showed only on the keypad display, as `Installer Code 20` on entry and the disarmed display after `*99`. The integration sent `*57A` only after the entry prompt arrived, finished in 10 seconds, and left the panel disarmed and ready.
-- The build before it waited for Contact ID 627 alone. On the same panel it stopped after `800` and sent nothing more, so the guard held when no report came.
+- 615 automated tests run against a simulated Envisalink that answers each key with the keypad displays captured from a real panel.
+- On 2026-12-17 `program_zone` and `set_system_timing` ran on an EVL-4 and a VISTA-21iP, writing the values the panel already held. Zone 2 (entry/exit 1, partition 1, report code 10, zone doubled, response time 1) finished in 16 seconds and `*35` (entry delay 1, 60 seconds) in 8, each ending disarmed and ready. A `*58` and `#35` review at the keypad afterwards showed zone 1, zone 2 and both partitions' entry delays unchanged.
+- The build before typed the `*56` keys in one go. On that panel `Set to Confirm?` moves on at `0`, so its next `*` took zone 01 and every later key answered the prompt before it. That is why each answer now waits for its prompt.
+- On 2026-12-13 `program_function_key` ran on the same panel: key A, partition 1, Default emergency (the value the key already held). The panel sent no Contact ID 627 or 628 over the TPI; Program Mode showed only on the keypad display, as `Installer Code 20` on entry and the disarmed display after `*99`. The operation finished in 10 seconds and left the panel disarmed and ready.
+- Guided operations on the VISTA-20P, 15P and 10P use prompt lists from their installation guides and have not run on those panels.
 
 ## Documentation
 
