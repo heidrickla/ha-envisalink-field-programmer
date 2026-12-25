@@ -49,11 +49,16 @@ jobs:
           --cov-report=
       - name: Home Assistant layer tests
         run: >-
-          python -m pytest tests/ha -q
+          python -m pytest tests/ha -q -n auto --dist worksteal
           --cov=custom_components/envisalink_field_programmer
           --cov-append
           --cov-report=term-missing
           --cov-fail-under=95
+      # mypy reads all of Home Assistant; its cache lets a later run read only what changed.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .mypy_cache
+          key: mypy-${{ runner.os }}-${{ hashFiles('.github/workflows/tests.yml', 'constraints.txt') }}
       # strict-typing only means something with Home Assistant installed,
       # which is the case here and not on a bare workstation.
       - name: mypy --strict
