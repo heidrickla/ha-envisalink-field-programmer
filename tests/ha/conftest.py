@@ -24,6 +24,7 @@ Two things here are unusual and both are deliberate:
 from __future__ import annotations
 
 import asyncio
+import os
 import shutil
 from pathlib import Path
 from unittest.mock import patch
@@ -65,9 +66,25 @@ def _mirror_into_test_config_dir() -> None:
     )
 
 
-_mirror_into_test_config_dir()
+# pytest-xdist's workers start with the environment of the process that started them, so what
+# that process has mirrored they leave alone: one deleting it while another reads it is a race.
+if "EFP_TESTS_MIRRORED" not in os.environ:
+    _mirror_into_test_config_dir()
+    os.environ["EFP_TESTS_MIRRORED"] = "1"
 
 pytest_socket.disable_socket = lambda *args, **kwargs: None
+
+
+@pytest.fixture(autouse=True)
+async def enable_event_loop_debug() -> None:
+    """The plugin's loop checks without the call stack every future would record.
+
+    set_debug switches on the checks for callbacks on the wrong thread. get_debug is
+    what each new future and task asks before it walks the stack, a third of a run.
+    """
+    loop = asyncio.get_running_loop()
+    loop.set_debug(True)
+    loop.get_debug = lambda: False  # type: ignore[method-assign]
 
 
 @pytest.fixture(autouse=True)

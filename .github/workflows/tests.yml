@@ -19,8 +19,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Home Assistant 2026.x needs Python 3.14.
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: python
         with:
           python-version: "3.14"
+      # The installed packages, their compiled bytecode and mypy's cache of them, kept between runs
+      # and keyed on the interpreter, constraints.txt and this file, which holds every pin. mypy
+      # still checks this repository's own files on every run: it compares their content.
+      - name: Packages and mypy cache
+        id: packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .venv
+            .mypy_cache
+          key: tests-${{ runner.os }}-${{ runner.arch }}-${{ steps.python.outputs.python-version }}-${{ hashFiles('constraints.txt', '.github/workflows/tests.yml') }}
       # 0.13.357 pins Home Assistant 2026.8.3 and brings pytest, pytest-cov,
       # its asyncio and aiohttp plugins and PyYAML with it (pinning any of
       # those again makes the resolution impossible). Only the tools the
@@ -29,39 +41,52 @@ jobs:
       # is 0.13.12 (PYSEC-2026-4321 fixed); Home Assistant's own uv pin then
       # replaces it in the environment, where nothing runs it.
       - name: Install the Home Assistant test harness (pinned)
+        if: steps.packages.outputs.cache-hit != 'true'
         run: |
-          python -m pip install "uv==0.13.12"
-          python -m uv pip install -c constraints.txt --system "mypy==1.18.2" "ruff==0.15.21" \
+          python -m venv .venv
+          .venv/bin/python -m pip install "uv==0.13.12"
+          .venv/bin/python -m uv pip install -c constraints.txt --python .venv/bin/python "mypy==1.18.2" "ruff==0.15.21" \
             "pytest-homeassistant-custom-component==0.13.357" "hypothesis==6.170.10"
-      - name: Ruff
+      - run: echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      # Side by side on the runner's four processors. Each check runs to its end and prints its
+      # output, and any that fails fails the step.
+      #
+      # pure: the client, models, state machine and keystroke builders, loaded by path; it must pass
+      # with the harness plugin off.
+      # mypy: strict typing only means something with Home Assistant installed, which is the case here
+      # and not on a bare workstation.
+      - name: Lint, both suites, types and the validator
         run: |
-          ruff check .
-          ruff format --check .
-      # The pure suite is the client, models, state machine and keystroke
-      # builders, loaded by path; it must pass with the harness plugin off.
-      # It measures coverage but reports none: the two suites cover the same
-      # package from opposite sides, so the second run appends to this one
-      # and the gate is applied once, to the total.
-      - name: Pure tests
-        run: >-
-          python -m pytest tests -q --ignore=tests/ha -p no:homeassistant
-          --cov=custom_components/envisalink_field_programmer
-          --cov-report=
-      - name: Home Assistant layer tests
-        run: >-
-          python -m pytest tests/ha -q -n auto --dist worksteal
-          --cov=custom_components/envisalink_field_programmer
-          --cov-append
-          --cov-report=term-missing
-          --cov-fail-under=95
-      # mypy reads all of Home Assistant; its cache lets a later run read only what changed.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .mypy_cache
-          key: mypy-${{ runner.os }}-${{ hashFiles('.github/workflows/tests.yml', 'constraints.txt') }}
-      # strict-typing only means something with Home Assistant installed,
-      # which is the case here and not on a bare workstation.
-      - name: mypy --strict
-        run: python -m mypy custom_components/envisalink_field_programmer
-      - name: Offline validator
-        run: python tools/validate_local.py
+          out="$RUNNER_TEMP/checks"
+          mkdir -p "$out"
+          names=() pids=()
+          check() {
+            local name=$1
+            shift
+            "$@" > "$out/$name.log" 2>&1 &
+            names+=("$name")
+            pids+=($!)
+          }
+          check ruff sh -c 'ruff check . && ruff format --check .'
+          check pure env COVERAGE_FILE="$RUNNER_TEMP/coverage.pure" python -m pytest tests -q --ignore=tests/ha \
+            -p no:homeassistant -p no:cacheprovider --cov=custom_components/envisalink_field_programmer --cov-report=
+          check home-assistant env COVERAGE_FILE="$RUNNER_TEMP/coverage.ha" python -m pytest tests/ha -q -n auto --dist worksteal \
+            --cov=custom_components/envisalink_field_programmer --cov-report=
+          check mypy python -m mypy custom_components/envisalink_field_programmer
+          check validator python tools/validate_local.py
+          failed=
+          for i in "${!pids[@]}"; do
+            if wait "${pids[$i]}"; then state=passed; else state=FAILED; failed=1; fi
+            echo "=== ${names[$i]} $state"
+            cat "$out/${names[$i]}.log"
+          done
+          if [ -n "$failed" ]; then
+            echo "::error::a check failed; its output is under FAILED above"
+            exit 1
+          fi
+      # The gate the test-coverage rule asks for, on the union of the two suites: each covers what
+      # the other cannot. combine refuses a missing or empty data file.
+      - name: Coverage of both suites
+        run: |
+          python -m coverage combine --data-file="$RUNNER_TEMP/coverage" "$RUNNER_TEMP/coverage.pure" "$RUNNER_TEMP/coverage.ha"
+          python -m coverage report --data-file="$RUNNER_TEMP/coverage" --show-missing --fail-under=95
