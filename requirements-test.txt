@@ -5,4 +5,4 @@ pytest-homeassistant @ https://github.com/home-assistant/core/archive/6aff90117c
 hypothesis==6.170.10
 mypy==1.18.2
 pytest-cov==7.1.0
-ruff==0.15.21
+ruff==0.17.8
