@@ -97,24 +97,18 @@ jobs:
           python-version: "3.14"
 
       # A venv, so nothing is inherited from the setup-python toolcache.
-      # 0.13.357 pins Home Assistant 2026.8.3. uv installs the same packages
-      # as pip did (compared 2026-10-30) in a quarter of the time. The installer
-      # is 0.13.12 (PYSEC-2026-4321 fixed); Home Assistant's own uv pin then
-      # replaces it in the environment, where nothing runs it.
       - name: Install
         timeout-minutes: 15
         run: |
           python -m venv .venv
           .venv/bin/python -m pip install --quiet "uv==0.13.12"
-          .venv/bin/python -m uv pip install -c constraints.txt --quiet --python .venv/bin/python \
-            "mypy==1.18.2" "pytest-homeassistant-custom-component==0.13.357" \
-            "hypothesis==6.170.10"
+          .venv/bin/python -m uv pip install --quiet --python .venv/bin/python -r requirements-test.txt
 
       # Coverage gate on both suites together, as in .github/workflows/tests.yml.
       - name: Pure tests
         timeout-minutes: 15
         run: >-
-          .venv/bin/python -m pytest --durations=15 --junitxml=reports/junit-1.xml tests -q --ignore=tests/ha -p no:homeassistant
+          .venv/bin/python -m pytest --durations=15 --junitxml=reports/junit-1.xml tests -q --ignore=tests/ha -p no:pytest_homeassistant
           --cov=custom_components/envisalink_field_programmer --cov-report=
 
       - name: Home Assistant layer tests

@@ -13,7 +13,7 @@ from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResultType, section
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.envisalink_field_programmer import config_flow
 from custom_components.envisalink_field_programmer.client import EnvisalinkClient

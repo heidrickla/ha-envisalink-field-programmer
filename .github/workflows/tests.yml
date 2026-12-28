@@ -22,9 +22,7 @@ jobs:
         id: python
         with:
           python-version: "3.14"
-      # The installed packages, their compiled bytecode and mypy's cache of them, kept between runs
-      # and keyed on the interpreter, constraints.txt and this file, which holds every pin. mypy
-      # still checks this repository's own files on every run: it compares their content.
+      # Rebuild the cached environment when either dependency file changes.
       - name: Packages and mypy cache
         id: packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -32,21 +30,13 @@ jobs:
           path: |
             .venv
             .mypy_cache
-          key: tests-${{ runner.os }}-${{ runner.arch }}-${{ steps.python.outputs.python-version }}-${{ hashFiles('constraints.txt', '.github/workflows/tests.yml') }}
-      # 0.13.357 pins Home Assistant 2026.8.3 and brings pytest, pytest-cov,
-      # its asyncio and aiohttp plugins and PyYAML with it (pinning any of
-      # those again makes the resolution impossible). Only the tools the
-      # harness does not carry are pinned here. uv installs the same packages
-      # as pip did (compared 2026-10-30) in a quarter of the time. The installer
-      # is 0.13.12 (PYSEC-2026-4321 fixed); Home Assistant's own uv pin then
-      # replaces it in the environment, where nothing runs it.
+          key: tests-${{ runner.os }}-${{ runner.arch }}-${{ steps.python.outputs.python-version }}-${{ hashFiles('requirements-test.txt', 'constraints.txt', '.github/workflows/tests.yml') }}
       - name: Install the Home Assistant test harness (pinned)
         if: steps.packages.outputs.cache-hit != 'true'
         run: |
           python -m venv .venv
           .venv/bin/python -m pip install "uv==0.13.12"
-          .venv/bin/python -m uv pip install -c constraints.txt --python .venv/bin/python "mypy==1.18.2" "ruff==0.15.21" \
-            "pytest-homeassistant-custom-component==0.13.357" "hypothesis==6.170.10"
+          .venv/bin/python -m uv pip install --python .venv/bin/python -r requirements-test.txt
       - run: echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
       # Side by side on the runner's four processors. Each check runs to its end and prints its
       # output, and any that fails fails the step.
@@ -69,7 +59,7 @@ jobs:
           }
           check ruff sh -c 'ruff check . && ruff format --check .'
           check pure env COVERAGE_FILE="$RUNNER_TEMP/coverage.pure" python -m pytest tests -q --ignore=tests/ha \
-            -p no:homeassistant -p no:cacheprovider --cov=custom_components/envisalink_field_programmer --cov-report=
+            -p no:pytest_homeassistant -p no:cacheprovider --cov=custom_components/envisalink_field_programmer --cov-report=
           check home-assistant env COVERAGE_FILE="$RUNNER_TEMP/coverage.ha" python -m pytest tests/ha -q -n auto --dist worksteal \
             --cov=custom_components/envisalink_field_programmer --cov-report=
           check mypy python -m mypy custom_components/envisalink_field_programmer

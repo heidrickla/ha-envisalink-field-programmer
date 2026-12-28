@@ -23,7 +23,9 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 # tests/winposix.py supplies the POSIX modules the harness imports at plugin
 # load, which is earlier than any conftest runs. It is a no-op off Windows.
-addopts = "-p tests.winposix"
+# Home Assistant must install its httpx alias before respx loads.
+addopts = "-p tests.winposix -p no:respx"
+pythonpath = ["."]
 
 # strict-typing is the Platinum rule with teeth: Home Assistant runs mypy in
 # strict mode over integrations that claim it. It is only meaningful with Home
@@ -35,6 +37,8 @@ addopts = "-p tests.winposix"
 # block: plugins, native_parser and num_workers (core-tree settings), and
 # warn_incomplete_stub (core type-checks its own stubs).
 [tool.mypy]
+# Model the voluptuous alias installed by the current Home Assistant runtime.
+mypy_path = "typings"
 python_version = "3.14"
 platform = "linux"
 strict = true

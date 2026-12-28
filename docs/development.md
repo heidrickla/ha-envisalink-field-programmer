@@ -11,56 +11,29 @@ How to build this repo's test environment from scratch, and what to check when t
 | Send a change | A pull request; `tools/gates.sh tests`, `mypy`, `ruff` and `validate` each pass before it is opened |
 | A change to keystrokes | Cite the programming guide page in `field_programming.py` and add an exact keystroke-string test |
 
-## Python version: 3.14
+## Test environment
+
+Use Python 3.14.2 or newer on the 3.14 line. Run from the repository root on Linux.
 
 ```bash
-python3.14 -m venv venv         # Windows: py -3.14 -m venv venv
-venv/bin/pip install "pytest-homeassistant-custom-component==0.13.357" "mypy==1.18.2" "ruff==0.15.21" "hypothesis==6.170.10"
+python3.14 -m venv .venv
+.venv/bin/python -m pip install -r requirements-test.txt
 ```
 
-Home Assistant 2026.x needs Python 3.14, and harness 0.13.357 pins Home Assistant 2026.8.3 and brings pytest, pytest-cov and their asyncio and aiohttp plugins with it. That is the same pin the `Tests` workflow installs, so the local venv and CI resolve to the same versions.
+Both CI workflows install [the same test dependencies](../requirements-test.txt). The [constraint](../constraints.txt) selects the stable Home Assistant runtime. The official `pytest-homeassistant` package supplies fixtures and pins their Bluetooth dependencies together. Its source archive is pinned by commit and SHA-256 until a published version includes [the fixture update](https://github.com/home-assistant/core/pull/199287) and [the dependency pins](https://github.com/home-assistant/core/pull/199302). When changing the harness, start with a fresh environment and run both suites.
 
-## Running the Home Assistant suite on Windows
+## Test layout
 
-`homeassistant/runner.py` imports `fcntl` and `homeassistant/util/resource.py` imports `resource`, both POSIX-only, and the harness's pytest plugin imports `runner` at plugin-load time. Without a stand-in, `pytest` dies during plugin loading with `ModuleNotFoundError: No module named 'fcntl'` before a test is collected.
-
-`tests/winposix.py` supplies both modules and two further shims:
-
-| Blocker | Where | Stand-in |
-|---|---|---|
-| `import fcntl` | `homeassistant/runner.py` | module with `LOCK_EX`, `LOCK_NB` and a `flock` that does nothing; the lock file is never taken under pytest |
-| `import resource` | `homeassistant/util/resource.py` | module reporting a descriptor limit already high enough to leave alone |
-| `pytest_socket` refuses `socket.socketpair()` | ProactorEventLoop self-pipe | the real socket class, for the length of that one call |
-| `aiodns` refuses the Proactor loop | `homeassistant.runner` loop factory | the selector loop |
-
-`pyproject.toml` carries `addopts = "-p tests.winposix"`, and pytest handles `-p` before entry point plugins, which is early enough for the first two. `tests/ha/conftest.py` calls `install_ha_layer_shims()` for the last two. This conftest also neuters `pytest_socket.disable_socket` wholesale for its loopback connections to the fake server, which covers the socketpair case as a side effect. The call stays so the suite does not rest on that side effect. Every function returns immediately off Windows, so Linux and CI are unchanged. No environment variable to remember:
+The pure suite exercises the TPI protocol, models, state machine and keystroke builders without loading Home Assistant. The HA suite loads this checkout's integration directly through the official plugin. Missing fixtures fail collection. Neither suite needs a real panel. The fake module listens on loopback, and `pytest-socket` limits test TCP connections to `127.0.0.1`.
 
 ```bash
-venv/Scripts/python -m pytest tests -q
+.venv/bin/python -m pytest tests -q --ignore=tests/ha -p no:pytest_homeassistant
+.venv/bin/python -m pytest tests/ha -q
 ```
 
-Two ways to run the pure suite alone:
+`tests.winposix` still loads before the Home Assistant plugin to supply the POSIX imports unavailable on Windows. It also selects an asyncio selector loop for aiodns there and permits the event loop's own socket pair. CI exercises the Linux path.
 
-```bash
-venv/Scripts/python -m pytest tests -q --ignore=tests/ha -p no:homeassistant
-python -m pytest tests -q       # any interpreter without the harness
-```
-
-The first turns the harness plugin off and drops `tests/ha` from collection entirely; measured 2026-09-16, it gives `81 passed`. The second never loads the plugin and lets `tests/ha/conftest.py` skip that directory on its `importorskip`; it gives `81 passed, 1 skipped`, the skip being `tests/ha`.
-
-The GitHub `Tests` workflow runs the same suite on Linux with the coverage gate and `mypy --strict`. `mypy` needs no stand-in on Windows: it reads Home Assistant's source rather than importing it.
-
-## Test layout: a pure suite and a Home Assistant layer
-
-`tests/` holds the pure tests: the TPI client, the models, the state machine and the field-programming keystroke builders. None of those modules imports Home Assistant, but the package `__init__` does, so the pure tests load them by path through `tests/pure.py` and run on a bare interpreter. CI, and Windows venvs that have the harness, run them with `-p no:homeassistant` so the harness plugin cannot interfere. `tests/ha/` holds everything that needs `pytest-homeassistant-custom-component`: config flow, setup and unload, entities, the actions, diagnostics. Its `conftest.py` skips the whole directory when the harness is not installed.
-
-## Why `tests/ha/conftest.py` does two unusual things
-
-1. It mirrors `custom_components/envisalink_field_programmer/` into the test harness's own `testing_config/custom_components/` directory before the session starts. `pytest-homeassistant-custom-component`'s `enable_custom_integrations` fixture only looks for custom integrations under its own bundled `testing_config/` path (see `pytest_homeassistant_custom_component.common.get_test_config_dir`), not under this repo's `custom_components/`. Without the mirror step, `hass` fixture tests can't find/load `envisalink_field_programmer` at all.
-
-2. It neuters `pytest_socket.disable_socket` at module-import time. The harness calls `pytest_socket.disable_socket(allow_unix_socket=True)` before every test, and these tests open real loopback TCP connections against an in-process fake Envisalink server (`tests/helpers.py::FakeEnvisalinkServer`), which the guard blocks. The line has to run at import time; inside a fixture is too late. A `pytest_socket.SocketBlockedError` in the output means it is gone or has moved. `tests/winposix.py` covers the same guard against the Windows event loop's own self-pipe, narrowly, and is what would carry the suite if this wholesale neutering were ever dropped.
-
-## A second Windows and asyncio trap: `Server.wait_closed()`
+## Asyncio and `Server.wait_closed()`
 
 `tests/helpers.py::FakeEnvisalinkServer.stop()` does not call `await self._server.wait_closed()` after `self._server.close()`. On Python 3.12 and later, `wait_closed()` blocks until every accepted connection's transport has fully detached, not just the listening socket. `EnvisalinkClient.disconnect()` cancels its read task and closes its writer without waiting for that cancellation to settle, so the detach can lag behind `disconnect()` returning. Chained tests that each spin up a fresh `FakeEnvisalinkServer` then hang for the whole session with no error message and no final "N passed" line. A new fixture or helper managing its own asyncio server should not await `wait_closed()` unless it needs full connection teardown before proceeding.
 
@@ -69,15 +42,15 @@ A run that hangs with no output past the last `PASSED` line: reproduce with `pyt
 ## Running tests, lint, mypy and the validator
 
 ```bash
-venv/bin/python -m pytest tests -q   # full suite (venv/Scripts/python on Windows)
-venv/bin/python -m ruff check . && venv/bin/python -m ruff format --check .
-venv/bin/python -m mypy custom_components/envisalink_field_programmer
-venv/bin/python tools/validate_local.py
+.venv/bin/python -m pytest tests -q
+.venv/bin/python -m ruff check . && .venv/bin/python -m ruff format --check .
+.venv/bin/python -m mypy custom_components/envisalink_field_programmer
+.venv/bin/python tools/validate_local.py
 ```
 
 A pass ends with `passed` and no failures from pytest, `Success: no issues found` from mypy, and `all offline checks passed` from the validator. CI fails the Home Assistant layer below 95 % coverage over both suites.
 
-`mypy --strict` only means something with Home Assistant installed in the interpreter running it: without it every Home Assistant class is `Any`, so subclassing an entity and decorating with `@callback` are reported and the real checks are skipped. Run it from the venv that has the harness. `[tool.mypy]` is Home Assistant core's own generated `[mypy]` block for 2026.8.3 plus `strict`, so `warn_unreachable` and core's `enable_error_code` list apply: a new method that overrides a base method needs `@typing.override`, under the existing `@property` or `@callback`. `.github/workflows/tests.yml` runs all four steps on every push with Home Assistant 2026.8 on Python 3.14, with `pytest-cov` reporting coverage for `tests/ha`.
+Run mypy in the same environment so it checks Home Assistant's real types. The current runtime aliases `voluptuous` to Probatio at startup. [The type stub](../typings/voluptuous/__init__.pyi) exposes the same schema classes to mypy while older installations keep their native Voluptuous implementation. An overridden method needs `@typing.override` under any `@property` or `@callback`.
 
 `tools/validate_local.py` is the offline stand-in for hassfest and the cross-file checks nothing else does: `services.yaml` and the README against the action names in `const.py`, every translated exception key against `translations/en.json`, which is the only translation file shipped (no `strings.json`, which the Marketplace does not take), every step the config flow shows against its translation, the manifest against the components the code imports, `quality_scale.yaml` against the pinned list of 54 rules, the four `brand/` PNGs against their sizes, and the `hacs.json` Home Assistant floor against 2026.3.0. Two checks are there because the obvious form of each is wrong:
 
@@ -188,14 +161,12 @@ Guided programming is expressed per operation, not as one on/off switch. A diale
 
 A model normally uses its family's dialect; set `PanelModel.dialect_id` to point at a different one (as the commercial VISTA models do). Timing is dialect-owned: `timing_fields()` lists the valid field ids and `build_timing_keystrokes(field, value, partition)` does the translation + range validation, so the `set_system_timing` service stays panel-agnostic.
 
-## Quick start
+## Local gate script
 
-On Linux with Python 3.14:
+After installing [the test environment](#test-environment), run all four gates.
 
 ```bash
-python3.14 -m venv .venv
-.venv/bin/pip install "pytest-homeassistant-custom-component==0.13.357" "mypy==1.18.2" "ruff==0.15.21" "hypothesis==6.170.10"
-for gate in tests mypy ruff validate; do PYTHON=.venv/bin/python tools/gates.sh $gate; done
+for gate in tests mypy ruff validate; do PYTHON=.venv/bin/python tools/gates.sh "$gate" || exit 1; done
 ```
 
 `.github/workflows/tests.yml` runs the same steps on every push with Home Assistant installed; `.github/workflows/ci.yml` runs the `hassfest` and HACS validation actions. `custom_components/envisalink_field_programmer/quality_scale.yaml` records this integration against all 54 Integration Quality Scale rules: 49 done and 5 exempt, each exemption with a written reason.
@@ -211,4 +182,4 @@ What the automated test suite exercises (`pytest tests/`; the count is in the CI
 - Program Mode handling uses fake panels and a derandomized interleaving property test. It covers 627 and 628 reports, armed and unknown partitions, disconnects and reloads, stale and in-progress repair flows, acknowledgements, overruns and refusals. Each menu key requires this operation's unchanged 627; a normal key is refused while Program Mode may be open.
 - A property test (Hypothesis, derandomized) generates interleavings of 627, 628, armed and disarmed reports from tracked, untracked and garbled partitions, held and late acknowledgements, cancelled writers, dropped sessions, reconnects, reloads, repairs, and everyday, guided and installer writers, against the real coordinator and client over an in-memory session. A reference model folds the same steps by the rules above without reading the integration's state; every keypress is checked against it at its write, and the integration's Program Mode and whether it saw a 627 must equal the model's after every step. The integration is started by its own setup, so the restore path is covered, and repairs opened earlier are submitted later against the model's rule for a stale one.
 - Field-programming keystroke translation: every builder function (zone programming for each residential model's zone layout under each Zone doubling setting, system timing including the extended-delay codes, function keys) checked against exact expected keystroke strings, both as pure unit tests and end to end against the fake TPI server.
-- Config flow with recovery from every error, reauth, options, entity creation, setup failure handling, disconnect and reconnect, action refusals, diagnostics redaction, and all three field-programming actions' confirm / confirm_life_safety / installer-code gates: against the real Home Assistant config-entry machinery via `pytest-homeassistant-custom-component`, still driven by the fake TPI server.
+- Config flow with recovery from every error, reauth, options, entity creation, setup failure handling, disconnect and reconnect, action refusals, diagnostics redaction, and all three field-programming actions' confirm / confirm_life_safety / installer-code gates: against the real Home Assistant config-entry machinery via `pytest-homeassistant`, still driven by the fake TPI server.

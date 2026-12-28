@@ -1,0 +1,8 @@
+-c constraints.txt
+# Upstream #199287 and #199302 move the Bluetooth fixtures and pins together.
+# Use a PyPI release once it includes both changes.
+pytest-homeassistant @ https://github.com/home-assistant/core/archive/6aff90117c186fd6245c19eecdf16d6caea3c8bc.tar.gz#sha256=00d9e6c28f99f3a458e02e33f9cc15a3a9728e1d56521c0971226465ea35b9d1&subdirectory=packages/pytest-homeassistant
+hypothesis==6.170.10
+mypy==1.18.2
+pytest-cov==7.1.0
+ruff==0.15.21

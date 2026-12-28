@@ -1,78 +1,18 @@
-"""Fixtures for the Home Assistant layer tests.
-
-These need pytest-homeassistant-custom-component and skip as a whole when it
-is absent, so the pure protocol tests one level up still run on a bare
-checkout. This conftest lives in its own directory on purpose: a conftest
-applies to everything at or below it, and the harness's machinery would
-otherwise attach to the pure tests too.
-
-Two things here are unusual and both are deliberate:
-
-1. The integration is mirrored into the harness's own
-   ``testing_config/custom_components`` directory before the session starts,
-   which is where ``enable_custom_integrations`` looks for custom
-   integrations (see ``get_test_config_dir``), not this repo's tree.
-
-2. ``pytest_socket.disable_socket`` is neutered at import time. The harness
-   calls it before every test, and the tests here open real loopback TCP
-   connections against an in-process fake Envisalink server. Module import is
-   the earliest deterministic point before the harness's own
-   pytest_runtest_setup runs. The Windows event loop's own socket needs are
-   separate and are handled by ``tests/winposix.py``.
-"""
+"""HA tests use the integration on the project path and a loopback panel."""
 
 from __future__ import annotations
 
 import asyncio
-import os
-import shutil
-from pathlib import Path
 from unittest.mock import patch
 
 import pytest
+from pytest_homeassistant.common import MockConfigEntry
 
-pytest.importorskip("pytest_homeassistant_custom_component")
+from custom_components.envisalink_field_programmer.const import DOMAIN
+from tests.helpers import FakeEnvisalinkServer
 
-from tests.winposix import install_ha_layer_shims  # noqa: E402
-
-install_ha_layer_shims()
-
-import pytest_socket  # noqa: E402
-from pytest_homeassistant_custom_component.common import (  # noqa: E402
-    MockConfigEntry,
-)
-
-from custom_components.envisalink_field_programmer.const import DOMAIN  # noqa: E402
-from tests.helpers import FakeEnvisalinkServer  # noqa: E402
-
-REPO_ROOT = Path(__file__).parent.parent.parent
-SOURCE = REPO_ROOT / "custom_components" / "envisalink_field_programmer"
 SOURCE_MODULE = "custom_components.envisalink_field_programmer"
-
 PASSWORD = "user"
-
-
-def _mirror_into_test_config_dir() -> None:
-    import pytest_homeassistant_custom_component.common as ha_test_common
-
-    dest_root = Path(ha_test_common.get_test_config_dir("custom_components"))
-    dest = dest_root / "envisalink_field_programmer"
-    if dest.exists():
-        shutil.rmtree(dest)
-    shutil.copytree(
-        SOURCE,
-        dest,
-        ignore=shutil.ignore_patterns("__pycache__", "www"),
-    )
-
-
-# pytest-xdist's workers start with the environment of the process that started them, so what
-# that process has mirrored they leave alone: one deleting it while another reads it is a race.
-if "EFP_TESTS_MIRRORED" not in os.environ:
-    _mirror_into_test_config_dir()
-    os.environ["EFP_TESTS_MIRRORED"] = "1"
-
-pytest_socket.disable_socket = lambda *args, **kwargs: None
 
 
 @pytest.fixture(autouse=True)
@@ -85,11 +25,6 @@ async def enable_event_loop_debug() -> None:
     loop = asyncio.get_running_loop()
     loop.set_debug(True)
     loop.get_debug = lambda: False  # type: ignore[method-assign]
-
-
-@pytest.fixture(autouse=True)
-def auto_enable_custom_integrations(enable_custom_integrations):
-    yield
 
 
 @pytest.fixture(autouse=True)

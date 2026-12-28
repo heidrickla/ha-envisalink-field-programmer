@@ -1,30 +1,8 @@
-"""Windows stand-ins for the POSIX facilities the Home Assistant test harness needs.
+"""Let Home Assistant's pytest plugin load on Windows.
 
-Four separate blocks stop the HA-layer suite on a Windows workstation, in this
-order:
-
-| Blocker | Where | Fix here |
-|---|---|---|
-| `import fcntl` | `homeassistant/runner.py` | `install_posix_modules()` |
-| `import resource` | `homeassistant/util/resource.py` | `install_posix_modules()` |
-| `pytest_socket` refuses `socket.socketpair()` | ProactorEventLoop self-pipe | `install_socketpair_escape()` |
-| `aiodns` refuses the Proactor loop | `homeassistant.runner` loop factory | `use_selector_event_loop()` |
-
-The first two are reached while pytest is still loading the
-pytest-homeassistant-custom-component entry point plugin, before any conftest
-runs, so they must be installed earlier than a conftest can act. Loading this
-module with `-p tests.winposix` from `pyproject.toml` is early enough: pytest
-handles `-p` before entry point plugins. `install_posix_modules()` therefore
-runs at import.
-
-The last two need Home Assistant importable and belong to the HA-layer suite
-only, so `tests/ha/conftest.py` calls `install_ha_layer_shims()` itself.
-
-Every function returns immediately on anything but Windows, so importing this
-module changes nothing on Linux and nothing in CI.
-
-Neither replaced module does anything a test depends on: the lock file is never
-taken under pytest and the descriptor limit is a process setting.
+Load this with `-p tests.winposix` before the plugin imports fcntl and
+resource. Tests use neither the runner lock nor a real descriptor limit.
+On Windows asyncio also needs a local socket pair and a selector loop.
 """
 
 from __future__ import annotations
@@ -104,25 +82,13 @@ def install_socketpair_escape() -> None:
     socket.socketpair = _unguarded_socketpair
 
 
-def use_selector_event_loop() -> None:
-    """Run the suite on the selector loop.
-
-    aiodns, which aiohttp resolves with, refuses to run on the Proactor loop
-    Home Assistant picks on Windows. The selector loop runs the same tests.
-    """
-    if not _WINDOWS:
-        return
+if _WINDOWS:
     import asyncio
 
-    from homeassistant import runner
-
-    runner.HassEventLoopPolicy._loop_factory = asyncio.SelectorEventLoop
-
-
-def install_ha_layer_shims() -> None:
-    """Both shims the HA-layer suite needs. Call from `tests/ha/conftest.py`."""
-    install_socketpair_escape()
-    use_selector_event_loop()
+    def pytest_asyncio_loop_factories():
+        """Use a selector loop for aiodns on Windows."""
+        return {"selector": asyncio.SelectorEventLoop}
 
 
 install_posix_modules()
+install_socketpair_escape()

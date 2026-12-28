@@ -23,7 +23,7 @@ from typing import Any
 from homeassistant.helpers import issue_registry as ir
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.envisalink_field_programmer import field_programming_services
 from custom_components.envisalink_field_programmer.client import EnvisalinkClient
