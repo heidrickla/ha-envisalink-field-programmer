@@ -6,6 +6,12 @@ Dates are the day the work landed on `main`, which is not the day a release was 
 
 ## [Unreleased]
 
+## [0.8.8] - 2026-12-29
+
+### Fixed
+
+- Accept LF as well as CRLF in TPI login responses. The published barros001 Envisalink proxy sends LF; the previous reader waited for CRLF and timed out during setup. Outgoing framing and exact authentication checks are unchanged. An incomplete, malformed or rejected authentication response cannot establish a session. The original and fixed login were tested against the published proxy with a simulated panel; simultaneous panel programming has not been verified.
+
 ### Changed
 
 - The field programming guide's "Check on your panel" table records the 2026-12-17 zone and timing writes on a VISTA-21iP, which it still listed as not run.
