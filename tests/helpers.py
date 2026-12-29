@@ -384,6 +384,7 @@ class FakeEnvisalinkServer:
 
     def __init__(self, password: str = "user") -> None:
         self.password = password
+        self.login_eol = b"\r\n"
         # (code, data) pairs received from the client, code without its "^"
         # sentinel, e.g. ("03", "1,4") for a keypress of "4" to partition 1.
         self.received: list[tuple[str, str]] = []
@@ -503,7 +504,7 @@ class FakeEnvisalinkServer:
         *,
         busy: bool = False,
     ) -> None:
-        writer.write(b"Login:\r\n")
+        writer.write(b"Login:" + self.login_eol)
         await writer.drain()
         try:
             raw = await asyncio.wait_for(reader.readuntil(b"\r\n"), timeout=5)
@@ -523,9 +524,9 @@ class FakeEnvisalinkServer:
         # Only a connection that gets this far owns the writer push() uses.
         self._writer = writer
         if password == self.password:
-            writer.write(b"OK\r\n")
+            writer.write(b"OK" + self.login_eol)
         else:
-            writer.write(b"FAILED\r\n")
+            writer.write(b"FAILED" + self.login_eol)
         await writer.drain()
         if password != self.password:
             writer.close()

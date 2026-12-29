@@ -60,7 +60,8 @@ from .const import (
 
 _LOGGER = logging.getLogger(__name__)
 
-LOGIN_LINE_TERMINATOR = b"\r\n"
+# The physical EVL uses CRLF, but compatible proxies can send LF.
+LOGIN_LINE_TERMINATOR = b"\n"
 
 
 class TPIError(Exception):
@@ -244,7 +245,8 @@ class EnvisalinkClient:
         reader, writer = await self._open_connection(self._host, self._port)
         try:
             prompt = await asyncio.wait_for(
-                self._read_login_line(reader), timeout=self._login_timeout
+                self._read_login_line(reader, allow_partial=True),
+                timeout=self._login_timeout,
             )
             if prompt is None:
                 raise TPIConnectionError("connection closed before login prompt")
@@ -426,18 +428,29 @@ class EnvisalinkClient:
         return remainder
 
     @staticmethod
-    async def _read_login_line(reader: asyncio.StreamReader) -> str | None:
+    async def _read_login_line(
+        reader: asyncio.StreamReader, *, allow_partial: bool = False
+    ) -> str | None:
         try:
             raw = await reader.readuntil(LOGIN_LINE_TERMINATOR)
         except asyncio.IncompleteReadError as err:
             if not err.partial:
                 return None
+            # Keep the hardware busy-session diagnostic for an incomplete
+            # prompt, but never accept an unterminated authentication result.
+            if not allow_partial:
+                raise TPIProtocolError(
+                    "connection closed before complete login result"
+                ) from err
             raw = err.partial
         except asyncio.LimitOverrunError as err:
             raise TPIProtocolError("login line exceeded buffer limit") from err
         if not raw:
             return None
-        return raw.decode("ascii", errors="ignore").strip("\r\n")
+        try:
+            return raw.removesuffix(b"\n").removesuffix(b"\r").decode("ascii")
+        except UnicodeDecodeError as err:
+            raise TPIProtocolError("non-ASCII login line") from err
 
     async def _send(
         self,

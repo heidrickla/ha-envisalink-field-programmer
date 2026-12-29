@@ -887,3 +887,19 @@ async def test_the_probe_settles_after_its_close(fake_server, monkeypatch):
     monkeypatch.setattr(asyncio, "sleep", sleep)
     await config_flow._test_connection("127.0.0.1", fake_server.port, PASSWORD)
     assert steps == ["closed", "settle"]
+
+
+@pytest.mark.parametrize("password", [PASSWORD, "wrong"])
+async def test_proxy_lf_login_through_user_setup_flow(hass, fake_server, password):
+    """The published proxy uses LF responses but accepts our CRLF password."""
+    fake_server.login_eol = b"\n"
+    result = await _start(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], _connection_input(fake_server, password=password)
+    )
+    assert result["type"] is FlowResultType.FORM
+    if password == PASSWORD:
+        assert result["step_id"] == "panel"
+    else:
+        assert result["step_id"] == "user"
+        assert result["errors"] == {"base": "invalid_auth"}

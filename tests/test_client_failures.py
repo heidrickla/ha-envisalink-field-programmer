@@ -368,3 +368,78 @@ async def test_an_ack_owed_on_a_lost_session_is_not_waited_for_on_the_next():
     finally:
         await client.disconnect()
         await server.stop()
+
+
+@pytest.mark.parametrize("prompt_eol", [b"\n", b"\r\n"])
+@pytest.mark.parametrize("result_eol", [b"\n", b"\r\n"])
+async def test_login_accepts_fragmented_lf_and_crlf(prompt_eol, result_eol):
+    async def _handler(reader, writer):
+        writer.write(b"Log")
+        await writer.drain()
+        await asyncio.sleep(0.01)
+        writer.write(b"in:" + prompt_eol)
+        await writer.drain()
+        assert await reader.readuntil(b"\r\n") == b"user\r\n"
+        writer.write(b"O")
+        await writer.drain()
+        await asyncio.sleep(0.01)
+        writer.write(b"K" + result_eol)
+        await writer.drain()
+        await reader.read()
+        writer.close()
+        await writer.wait_closed()
+
+    server = _ScriptedServer(_handler)
+    await server.start()
+    client = EnvisalinkClient(
+        "127.0.0.1",
+        server.port,
+        "user",
+        event_callback=lambda _: None,
+        login_timeout=0.25,
+    )
+    try:
+        await client.connect()
+        assert client.connected
+    finally:
+        await client.disconnect()
+        await server.stop()
+
+
+@pytest.mark.parametrize("response", [b"FAILED\n", b"FAILED\r\n", b"FAILED\nOK\n"])
+async def test_lf_or_crlf_rejection_is_not_overridden_by_following_ok(response):
+    async def _handler(reader, writer):
+        writer.write(b"Login:\n")
+        await writer.drain()
+        await reader.readuntil(b"\r\n")
+        writer.write(response)
+        await writer.drain()
+        writer.close()
+        await writer.wait_closed()
+
+    with pytest.raises(TPIAuthError):
+        await _connect_to(_handler)
+
+
+@pytest.mark.parametrize(
+    ("response", "error", "match"),
+    [
+        (b"", TPISessionBusyError, "during login"),
+        (b"OK", TPIProtocolError, "complete login result"),
+        (b"OK\r", TPIProtocolError, "complete login result"),
+        (b"O\xffK\n", TPIProtocolError, "non-ASCII login line"),
+        (b"OK\r\r\n", TPIConnectionError, "unexpected login result"),
+    ],
+)
+async def test_login_requires_a_complete_valid_reply(response, error, match):
+    async def _handler(reader, writer):
+        writer.write(b"Login:\n")
+        await writer.drain()
+        await reader.readuntil(b"\r\n")
+        writer.write(response)
+        await writer.drain()
+        writer.close()
+        await writer.wait_closed()
+
+    with pytest.raises(error, match=match):
+        await _connect_to(_handler)
