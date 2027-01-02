@@ -1,3 +1,3 @@
 # Test against a stable Home Assistant release. Its official pytest package
 # owns the Bluetooth fixture dependencies, including habluetooth.
-homeassistant==2026.12.3
+homeassistant==2026.12.4
